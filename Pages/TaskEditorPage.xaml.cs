@@ -94,7 +94,11 @@ public partial class TaskEditorPage : ContentPage {
     if (string.IsNullOrWhiteSpace(TaskTitleEntry.Text))
       errors.Add("• Task title is required.");
     // Validate the date 
-    if (DueDatePicker.Date.Date <= DateTime.Today)
+    DateTime date = DueDatePicker.Date.Date;
+    bool keepsOriginalDate = _originalTask is not null &&
+        date == _originalTask.DueDate.Date;
+
+    if (date <= DateTime.Today && !keepsOriginalDate)
       errors.Add("• Due date must be after today.");
     // Stop execution and show if any check failed/what user can do to fix
     if (errors.Count > 0) {
@@ -106,7 +110,6 @@ public partial class TaskEditorPage : ContentPage {
     // Capture input
     string name = TaskTitleEntry.Text!.Trim();
     string desc = TaskNotesEditor.Text?.Trim() ?? string.Empty;
-    DateTime date = DueDatePicker.Date.Date;
     // BEFORE: Category type = (Category)TaskTypePicker.SelectedItem;
     // AFTER: string type = TaskTypePicker.SelectedItem.ToString()!;
     // Both save the same enum name for normal choices; an existing unknown type is retained.

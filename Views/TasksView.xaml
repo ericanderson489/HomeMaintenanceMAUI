@@ -46,6 +46,7 @@
                   StrokeShape="Rectangle" Padding="0"
                   BackgroundColor="{DynamicResource WorkshopSurface}">
             <local:WorkshopFilterPicker x:Name="JobFilterPicker" WidthRequest="200"
+                                        SelectedIndexChanged="OnJobFilterChanged"
                                         SemanticProperties.Description="Show jobs"
                                         Style="{StaticResource WorkshopPicker}" FontSize="20"
                                         MinimumHeightRequest="44">

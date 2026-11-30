@@ -67,7 +67,7 @@ namespace HomeMaintenanceMAUI {
             .OrderBy(task => task.DueDate)
             .ToList();
 
-        TasksView.SetTasks(activeTasks);
+        TasksView.SetTasks(tasks);
         HomeView.SetTasks(activeTasks);
         // NEW: No summary was supplied before. Include completed records for Finished;
         // the two list inputs above keep their existing pending/unarchived behavior.
