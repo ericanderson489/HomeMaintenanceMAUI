@@ -1,4 +1,4 @@
-namespace HomeMaintenanceMAUI.Behaviors {
+namespace HomeMaintenanceMAUI {
   // BEFORE: This file and class did not exist. DashboardPage.xaml used
   // <AdaptiveTrigger MinWindowWidth="800" /> and <AdaptiveTrigger MinWindowWidth="0" />.
   // AFTER: This behavior selects those existing layout states from grid.Width on SizeChanged.

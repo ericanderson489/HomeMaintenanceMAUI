@@ -1,4 +1,4 @@
-namespace HomeMaintenanceMAUI.Behaviors {
+namespace HomeMaintenanceMAUI {
   // BEFORE: This file and class did not exist. WorkshopHomeView.xaml used
   // RowDefinitions="Auto,Auto,Auto,*"; TasksView.xaml used RowDefinitions="Auto,Auto,*".
   // AFTER: Both headers get bounded scroll viewports. Home's existing summary cards also

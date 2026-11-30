@@ -1,4 +1,4 @@
-namespace HomeMaintenanceMAUI.Behaviors {
+namespace HomeMaintenanceMAUI {
   /// <summary>Adapts the task form's presentation to the available window width and height.</summary>
   public class WorkshopTaskLayoutBehavior : Behavior<ScrollView> {
     private string? _currentState;

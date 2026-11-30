@@ -1,4 +1,4 @@
-namespace HomeMaintenanceMAUI.Controls {
+namespace HomeMaintenanceMAUI {
   /// <summary>
   /// Keeps Workshop dropdown arrows and menus consistent with the selected appearance.
   /// </summary>
