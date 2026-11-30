@@ -1,4 +1,4 @@
-namespace HomeMaintenanceMAUI {
+namespace HomeMaintenanceMAUI.Behaviors {
   /// <summary>Keeps native controls consistent with the user's Workshop appearance.</summary>
   public class WorkshopLightThemeBehavior : Behavior<ContentPage> {
     // BEFORE: No page field or appearance-change subscription existed in this behavior.

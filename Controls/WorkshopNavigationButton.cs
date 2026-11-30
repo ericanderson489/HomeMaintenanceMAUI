@@ -1,4 +1,4 @@
-namespace HomeMaintenanceMAUI {
+namespace HomeMaintenanceMAUI.Controls {
   /// <summary>
   /// Preserves native button behavior with the Workshop sidebar's left-aligned text.
   /// </summary>

@@ -1,4 +1,4 @@
-namespace HomeMaintenanceMAUI {
+namespace HomeMaintenanceMAUI.Controls {
   // BEFORE: This file/class did not exist. TaskDetailsPage used a read-only StatusLabel.
   // AFTER: This empty picker displays the supplied status inside its field without adding
   // choices, a status-change handler, or any task persistence behavior.

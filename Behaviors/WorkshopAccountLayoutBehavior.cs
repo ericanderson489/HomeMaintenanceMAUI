@@ -1,4 +1,4 @@
-namespace HomeMaintenanceMAUI {
+namespace HomeMaintenanceMAUI.Behaviors {
   /// <summary>Switches account layouts using the actual available content width.</summary>
   public class WorkshopAccountLayoutBehavior : Behavior<Grid> {
     private string? _currentState;
