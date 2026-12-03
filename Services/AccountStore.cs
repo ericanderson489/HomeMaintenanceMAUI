@@ -186,6 +186,10 @@ internal sealed class AccountStore
     if (account.Revision == int.MaxValue) {
       throw new InvalidDataException("The account revision cannot be increased.");
     }
+    // This saves it to the tasks so it will persist across pages and after restarting the app
+    // tasks[index] had the old values where saved has the new values
+    tasks[index] = saved;
+
     AccountRecord updated = account with {
       Revision = account.Revision + 1,
       Tasks = tasks
