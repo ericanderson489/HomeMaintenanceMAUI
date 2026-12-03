@@ -62,6 +62,8 @@ public partial class TaskEditorPage : ContentPage {
       RepeatPicker.ItemsSource = Enum.GetValues<Frequency>().Append(task.Repeat).ToList();
     }
     RepeatPicker.SelectedItem = task.Repeat;
+    StatusSection.IsVisible = true;
+    StatusPicker.SelectedIndex = task.Status == Status.Complete ? 1 : 0;
   }
 
   /// <summary>
@@ -163,12 +165,13 @@ public partial class TaskEditorPage : ContentPage {
         DueDate: date,
         Status: Status.Pending,
         Repeat: freq) : _originalTask with {
-      Name = name,
-      Description = desc,
-      Type = type.ToString(),
-      DueDate = date,
-      Repeat = freq
-    };
+          Name = name,
+          Description = desc,
+          Type = type.ToString(),
+          DueDate = date,
+          Repeat = freq,
+          Status = StatusPicker.SelectedIndex == 1 ? Status.Complete : Status.Pending
+        };
     try {
       // BEFORE:
       // new AccountStore().AddTask(account.GetAccountUserName(), task);

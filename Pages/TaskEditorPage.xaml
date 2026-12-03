@@ -103,11 +103,11 @@
               <Label Text="Due date" Style="{StaticResource WorkshopLabel}" />
               <Border Style="{StaticResource WorkshopCard}" Padding="0">
                 <DatePicker x:Name="DueDatePicker" Format="MMM d, yyyy" FontSize="20"
-                            FontFamily="{StaticResource WorkshopBodyFont}"
-                            MinimumHeightRequest="44"
-                            TextColor="{DynamicResource WorkshopText}"
-                            BackgroundColor="{DynamicResource WorkshopSurface}"
-                            SemanticProperties.Description="Due date" />
+                  FontFamily="{StaticResource WorkshopBodyFont}"
+                  MinimumHeightRequest="44"
+                  TextColor="{DynamicResource WorkshopText}"
+                  BackgroundColor="{DynamicResource WorkshopSurface}"
+                  SemanticProperties.Description="Due date" />
               </Border>
               <Label Text="Task type" Style="{StaticResource WorkshopLabel}" Margin="0,10,0,0" />
               <Border Style="{StaticResource WorkshopCard}" Padding="0">
@@ -119,12 +119,26 @@
                 <Picker x:Name="RepeatPicker" Style="{StaticResource WorkshopPicker}"
                         FontSize="20" SemanticProperties.Description="Repeat schedule" />
               </Border>
+              <VerticalStackLayout x:Name="StatusSection" Spacing="10"
+                     Margin="0,10,0,0" IsVisible="False">
+                <Label Text="Status" Style="{StaticResource WorkshopLabel}" />
+                <Border Style="{StaticResource WorkshopCard}" Padding="0">
+                  <local:WorkshopFilterPicker x:Name="StatusPicker"
+                    Style="{StaticResource WorkshopPicker}"
+                    FontSize="20"
+                    SemanticProperties.Description="Task status">
+                    <Picker.Items>
+                      <x:String>Pending</x:String>
+                      <x:String>Completed</x:String>
+                    </Picker.Items>
+                  </local:WorkshopFilterPicker>
+                </Border>
+              </VerticalStackLayout>
             </VerticalStackLayout>
           </VerticalStackLayout>
         </Border>
       </Grid>
     </ScrollView>
-
     <!-- Actions remain visible while fields scroll. Save now adds or updates the selected task;
          BEFORE: the existing OnSaveClicked handler always added a new record.
          AFTER: the same Clicked="OnSaveClicked" binding uses the approved add/edit save path. -->

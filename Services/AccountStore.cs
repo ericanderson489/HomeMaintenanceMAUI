@@ -164,9 +164,12 @@ internal sealed class AccountStore
       Description = edited.Description,
       Type = edited.Type,
       DueDate = edited.DueDate,
-      Repeat = edited.Repeat
+      Repeat = edited.Repeat,
+      Status = edited.Status,
+      CompletedAt = edited.Status == Status.Complete
+      ? tasks[index].CompletedAt ?? DateTime.UtcNow
+      : null
     };
-    tasks[index] = saved;
     // BEFORE:
     // AccountRecord updated = account with {
     //   Revision = account.Revision + 1,
