@@ -203,6 +203,88 @@ internal sealed class AccountStore
     return saved;
   }
 
+  /// <summary>Saves only an existing task's status after checking its displayed snapshot.</summary>
+  /// <param name="username">The signed-in account that owns the displayed task.</param>
+  /// <param name="original">The unchanged record shown by the picker before selection.</param>
+  /// <param name="status">The Pending or Complete value explicitly selected by the user.</param>
+  /// <returns>The persisted record, or the original stored record for an unchanged status.</returns>
+  /// <exception cref="InvalidOperationException">
+  /// The task was changed or removed after its picker received the displayed snapshot.
+  /// </exception>
+  public TaskRecord UpdateTaskStatus(string username, TaskRecord original, Status status) {
+    // BEFORE: The row handler attempted to save status with this exact call:
+    // updatedTask = new AccountStore().UpdateTask(UserSession.CurrentAccount.GetAccountUserName(), _selectedTask, updatedTask);
+    // UpdateTask intentionally copied only the editor's five fields:
+    // TaskRecord saved = tasks[index] with {
+    //   Name = edited.Name,
+    //   Description = edited.Description,
+    //   Type = edited.Type,
+    //   DueDate = edited.DueDate,
+    //   Repeat = edited.Repeat
+    // };
+    // WHY: Status was not copied, so the picker could show Complete while disk still held
+    // Pending. The caller also supplied the separately selected row rather than its own row.
+    // AFTER: This dedicated operation uses the picker's original record and changes only
+    // Status. UpdateTask stays unchanged so ordinary editor saves cannot overwrite status
+    // or lifecycle metadata. Archive, completion history, and recurrence behavior stay intact.
+    ArgumentException.ThrowIfNullOrWhiteSpace(username);
+    ArgumentNullException.ThrowIfNull(original);
+    if (!Enum.IsDefined(status)) {
+      throw new ArgumentOutOfRangeException(nameof(status), "Select a supported task status.");
+    }
+
+    string path = GetAccountPath(username);
+    // Keep the same account-level lock as the existing add/edit paths for the entire
+    // read/check/write transaction, preventing simultaneous saves from overwriting tasks.
+    using FileStream writeLock = new(
+        path + ".lock", FileMode.OpenOrCreate,
+        FileAccess.Write, FileShare.None);
+    AccountRecord account = ReadAccount(path);
+    List<TaskRecord> tasks = account.Tasks.ToList();
+    if (tasks.Any(task => task is null)) {
+      throw new InvalidDataException("The account contains a null task.");
+    }
+    int index = tasks.FindIndex(task => task.Id == original.Id);
+    if (index < 0 || tasks[index] != original) {
+      throw new InvalidOperationException(
+          "This task was changed or removed. " +
+          "Reopen it from the task list before changing its status.");
+    }
+    if (tasks.Count(task => task.Id == original.Id) != 1) {
+      throw new InvalidDataException("The account contains duplicate task IDs.");
+    }
+    if (tasks[index].Status == status) {
+      return tasks[index];
+    }
+    if (account.Revision == int.MaxValue) {
+      throw new InvalidDataException("The account revision cannot be increased.");
+    }
+
+    // Preserve the ID, list position, editable fields, and every lifecycle value. Status
+    // changes replace one record instead of adding a duplicate or generating a recurrence.
+    TaskRecord saved = tasks[index] with { Status = status };
+    tasks[index] = saved;
+    AccountRecord updated = account with {
+      Revision = account.Revision + 1,
+      Tasks = tasks
+    };
+
+    // Match the existing atomic replacement pattern: a failed temporary write or rename
+    // leaves the original account file intact, and the temporary file is always cleaned up.
+    string tempPath = path + "." + Guid.NewGuid().ToString("N") + ".tmp";
+    try {
+      using (FileStream stream = new(
+          tempPath, FileMode.CreateNew, FileAccess.Write, FileShare.None)) {
+        JsonSerializer.Serialize(stream, updated, JsonOptions);
+        stream.Flush(true);
+      }
+      File.Move(tempPath, path, overwrite: true);
+    } finally {
+      File.Delete(tempPath);
+    }
+    return saved;
+  }
+
   // Saves a newly registered account.
   // Existing usernames cannot be overwritten.
   public void CreateAccount(Account account)

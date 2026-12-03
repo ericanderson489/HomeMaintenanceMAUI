@@ -1,5 +1,6 @@
 using HomeMaintenanceMAUI.Services;
 using HomeMaintenanceMAUI.Models; // Added 11/11/26
+using HomeMaintenanceMAUI.Models.Records;
 
 namespace HomeMaintenanceMAUI {
   /// <summary>Hosts the Workshop screens reached by the existing successful-login route.</summary>
@@ -9,6 +10,11 @@ namespace HomeMaintenanceMAUI {
     /// </summary>
     public DashboardPage() {
       InitializeComponent();
+      // BEFORE: No task-status save notifications were observed by the dashboard.
+      // WHY: A row save could not update the other table, Upcoming Jobs, or the counters.
+      // AFTER: Both nested tables relay successful row/details saves to the same reload.
+      HomeView.FindByName<TaskListView>("UpcomingJobs").TaskStatusSaved += OnTaskStatusSaved;
+      TasksView.FindByName<TaskListView>("JobList").TaskStatusSaved += OnTaskStatusSaved;
       // BEFORE (the rest of this constructor):
       // ShowWorkspace(HomeView);
       // No dashboard Back behavior existed, so Shell could pop back to the login page.
@@ -43,6 +49,20 @@ namespace HomeMaintenanceMAUI {
       // Reloads the data when the dashboard comes back into view
       base.OnAppearing();
 
+      // BEFORE: The account load, pending/unarchived filter, list updates, and error
+      // handler below lived directly in OnAppearing and could run only after navigation.
+      // AFTER: Reuse that same body from ReloadTasksAsync after successful status saves.
+      await ReloadTasksAsync();
+    }
+
+    /// <summary>Refreshes both tables and counters immediately after a successful status save.</summary>
+    /// <param name="saved">The persisted record supplied by a row or details page.</param>
+    private async void OnTaskStatusSaved(TaskRecord saved) {
+      await ReloadTasksAsync();
+    }
+
+    /// <summary>Reloads saved records using the existing list filters and summary rules.</summary>
+    internal async Task ReloadTasksAsync() {
       var account = UserSession.CurrentAccount;
       if (account is null)
         return;

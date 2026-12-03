@@ -98,17 +98,22 @@
                     <!-- BEFORE:
                          <Label Grid.Column="2" Text="{Binding Status}"
                                 Style="{StaticResource WorkshopLabel}" />
-                         AFTER: The empty dropdown below shows the saved status one-way.
-                         It contains no Items/ItemsSource, selection handler, or save action;
-                         the team can add disposition choices later. No task data changes. -->
+                         The original GUI migration replaced this label with a placeholder.
+                         AFTER this autosave fix: The team's Pending/Complete choices save
+                         through an explicit request, with one-way loading of saved status. -->
                     <Border Grid.Column="3" Style="{StaticResource WorkshopCard}" Padding="0"
                             VerticalOptions="Start">
+                      <!-- BEFORE: DisplayStatus="{Binding Status, Mode=OneWay, StringFormat='{0}'}"
+                           and SelectedIndexChanged="OnTaskTypeChanged".
+                           WHY: Status is now an enum, and native selection events also fire
+                           when a row is loaded. AFTER: Keep the enum binding and save only
+                           the picker's explicit status-change request. -->
                       <local:WorkshopStatusPicker x:Name="StatusPicker"
-                                                  DisplayStatus="{Binding Status, Mode=OneWay, StringFormat='{0}'}"
+                                                  DisplayStatus="{Binding Status, Mode=OneWay}"
                                                   Style="{StaticResource WorkshopPicker}"
                                                   MinimumHeightRequest="40"
                                                   SemanticProperties.Description="Task status"
-                                                  SelectedIndexChanged="OnTaskTypeChanged"/>
+                                                  StatusChangeRequested="OnTaskStatusChanged"/>
                     </Border>
                     <!-- BEFORE: <Label Grid.Column="3" Text="›" Style="{StaticResource WorkshopSubtitle}"
                          AFTER: Grid.Column="4" keeps the existing details indicator last. -->

@@ -1,17 +1,25 @@
 using HomeMaintenanceMAUI.Models.Records;
 using HomeMaintenanceMAUI.Services;
-using System.Threading.Tasks;
 
 namespace HomeMaintenanceMAUI {
-  /// <summary>Displays the Workshop table and footer without loading or changing tasks.</summary>
+  /// <summary>Displays tasks and saves explicitly requested status changes.</summary>
   public partial class TaskListView : ContentView {
     /// <summary>Holds the selected display record for the footer's details action.</summary>
     private TaskRecord? _selectedTask;
     /// <summary>Prevents multiple pages from opening for rapid repeated row clicks.</summary>
     private bool _isOpeningDetails;
 
+    /// <summary>Prevents another status request while a save or its error alert is pending.</summary>
+    private bool _isSavingStatus;
+
+    /// <summary>Identifies the account whose records were last supplied to this table.</summary>
+    private string? _taskOwnerUsername;
+
+    /// <summary>Notifies the dashboard after a row or its details page saves a status.</summary>
+    internal event Action<TaskRecord>? TaskStatusSaved;
+
     // BEFORE: The table had no retained source list or selected ordering field.
-    // AFTER: Keep a GUI-only snapshot and selected sort; account storage remains untouched.
+    // AFTER: Keep a display snapshot and selected sort; sorting never writes account storage.
     /// <summary>Retains the records last supplied by the existing list-loading code.</summary>
     private IReadOnlyList<TaskRecord> _sourceTasks = Array.Empty<TaskRecord>();
 
@@ -31,12 +39,22 @@ namespace HomeMaintenanceMAUI {
     /// <summary>Displays the supplied records and clears selection when the list is refreshed.</summary>
     internal void SetTasks(IReadOnlyList<TaskRecord> tasks) {
       // BEFORE: The first executable line was TaskRows.ItemsSource = tasks;
-      // AFTER: Prepend the two lines below, then keep the team's original ItemsSource and
+      // The earlier sorting change prepended the two lines below and kept the original ItemsSource and
       // empty-message assignments unchanged. Sorting copies references, not task values:
       // _sourceTasks = tasks.ToArray();
       // tasks = WorkshopTaskOrdering.Order(_sourceTasks, _sortOrder);
       _sourceTasks = tasks.ToArray();
-      tasks = WorkshopTaskOrdering.Order(_sourceTasks, _sortOrder);
+      // BEFORE: tasks = WorkshopTaskOrdering.Order(_sourceTasks, _sortOrder);
+      // followed by the display assignments now in ShowTaskRows below.
+      // AFTER: Remember ownership when loading records, then reuse the same display code.
+      // Sorting or accepting a save must not reassociate cached records with another login.
+      _taskOwnerUsername = UserSession.CurrentAccount?.GetAccountUserName();
+      ShowTaskRows();
+    }
+
+    /// <summary>Renders the cached records without changing their account or sort preference.</summary>
+    private void ShowTaskRows() {
+      IReadOnlyList<TaskRecord> tasks = WorkshopTaskOrdering.Order(_sourceTasks, _sortOrder);
       // BEFORE: SetTasks only assigned these two display values:
       // TaskRows.ItemsSource = tasks;
       // EmptyMessageLabel.IsVisible = tasks.Count == 0;
@@ -62,7 +80,9 @@ namespace HomeMaintenanceMAUI {
         return;
       }
       _sortOrder = order;
-      SetTasks(_sourceTasks);
+      // BEFORE: SetTasks(_sourceTasks);
+      // AFTER: Render the snapshot without changing the account captured when it loaded.
+      ShowTaskRows();
     }
 
     /// <summary>Keeps headings and rows aligned at a readable width when the viewport resizes.</summary>
@@ -107,7 +127,7 @@ namespace HomeMaintenanceMAUI {
       }
     }
 
-    /// <summary>Shows a read-only page and guards against duplicate navigation from rapid clicks.</summary>
+    /// <summary>Shows task details and guards against duplicate navigation from rapid clicks.</summary>
     private async Task OpenTaskDetailsAsync(TaskRecord task) {
       // NEW: No details navigation existed. Push the new page with the selected record.
       if (_isOpeningDetails) {
@@ -118,37 +138,78 @@ namespace HomeMaintenanceMAUI {
       ViewDetailsButton.IsEnabled = false;
       try {
         // Pass the existing immutable record directly; no account or task data is written.
-        await Navigation.PushAsync(new TaskDetailsPage(task));
+        // BEFORE: await Navigation.PushAsync(new TaskDetailsPage(task));
+        // AFTER: Relay successful details status saves so both dashboard tables refresh.
+        var details = new TaskDetailsPage(task);
+        details.TaskStatusSaved += AcceptSavedTask;
+        await Navigation.PushAsync(details);
       } finally {
         _isOpeningDetails = false;
         ViewDetailsButton.IsEnabled = _selectedTask is not null;
       }
     }
-    private void OnTaskTypeChanged(object? sender, EventArgs e) {
-      // Validation of inputs, tasks, and accounts related to this function
-      if (sender is not WorkshopStatusPicker picker || picker.SelectedIndex == -1)
+    /// <summary>Saves the task belonging to the changed dropdown, independently of row selection.</summary>
+    private async void OnTaskStatusChanged(object? sender, EventArgs e) {
+      // BEFORE (the complete executable body of OnTaskTypeChanged):
+      // if (sender is not WorkshopStatusPicker picker || picker.SelectedIndex == -1)
+      //   return;
+      // if (picker.BindingContext is not TaskRecord currentTask)
+      //   return;
+      // if (_selectedTask is null || UserSession.CurrentAccount is null)
+      //   return;
+      // Models.Status newStatus = (Models.Status)picker.SelectedIndex;
+      // if (currentTask.Status == newStatus)
+      //   return;
+      // TaskRecord updatedTask = currentTask with { Status = newStatus };
+      // updatedTask = new AccountStore().UpdateTask(UserSession.CurrentAccount.GetAccountUserName(), _selectedTask, updatedTask);
+      // WHY: A dropdown click need not select a row. The old guard skipped such saves;
+      // a different selected row supplied the wrong ID. UpdateTask also intentionally
+      // excludes Status, and its returned snapshot was never displayed.
+      // AFTER: Save the dropdown's own snapshot through the status-only operation,
+      // then publish the saved record. Restore the visible value if persistence fails.
+      if (sender is not WorkshopStatusPicker picker ||
+          picker.BindingContext is not TaskRecord currentTask ||
+          picker.SelectedItem is not Models.Status newStatus) {
         return;
-
-      if (picker.BindingContext is not TaskRecord currentTask)
+      }
+      if (_isSavingStatus || currentTask.Status == newStatus) {
+        picker.ShowStatus(currentTask.Status);
         return;
+      }
 
-      if (_selectedTask is null || UserSession.CurrentAccount is null)
-        return; 
+      _isSavingStatus = true;
+      picker.IsEnabled = false;
+      try {
+        string? username = UserSession.CurrentAccount?.GetAccountUserName();
+        if (username is null || !string.Equals(username, _taskOwnerUsername,
+            StringComparison.Ordinal)) {
+          throw new InvalidOperationException(
+              "Sign in again and reopen the task before changing its status.");
+        }
+        TaskRecord saved = new AccountStore().UpdateTaskStatus(username, currentTask, newStatus);
+        picker.ShowStatus(saved.Status);
+        AcceptSavedTask(saved);
+      } catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or
+          InvalidDataException or InvalidOperationException or ArgumentException) {
+        picker.ShowStatus(currentTask.Status);
+        System.Diagnostics.Debug.WriteLine($"Unable to save task status: {ex}");
+        await Shell.Current.DisplayAlert("Status not saved",
+            "The status could not be saved. The previous selection was restored. " +
+            "Reopen the task to load its latest saved value, then try again.", "OK");
+      } finally {
+        picker.IsEnabled = true;
+        _isSavingStatus = false;
+      }
+    }
 
-      // Map the selected index to the Status enum
-      Models.Status newStatus = (Models.Status)picker.SelectedIndex;
-
-      // Guard against firing when BindingContext is first set or unchanged
-      if (currentTask.Status == newStatus)
-        return;
-
-      // Create the updated immutable record
-      TaskRecord updatedTask = currentTask with {
-        Status = newStatus
-      };
-
-      // TODO: Save to the account and notify user
-      updatedTask = new AccountStore().UpdateTask(UserSession.CurrentAccount.GetAccountUserName(), _selectedTask, updatedTask);
+    /// <summary>Accepts a successful row/details save and asks the dashboard to reload its totals.</summary>
+    /// <param name="saved">The record actually written by the status-saving operation.</param>
+    private void AcceptSavedTask(TaskRecord saved) {
+      // BEFORE: The old handler discarded updatedTask after UpdateTask returned.
+      // AFTER: Replace only the matching display snapshot and notify the parent after saving.
+      _sourceTasks = _sourceTasks.Select(task => task.Id == saved.Id ? saved : task).ToArray();
+      ShowTaskRows();
+      TaskStatusSaved?.Invoke(saved);
     }
   }
 }

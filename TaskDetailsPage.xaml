@@ -90,17 +90,16 @@
               <Label Text="Due date" Style="{StaticResource WorkshopSubtitle}" />
               <Label x:Name="DueDateLabel" Style="{StaticResource WorkshopLabel}" />
               <Label Text="Status" Style="{StaticResource WorkshopSubtitle}" Margin="0,12,0,0" />
-              <!-- BEFORE:
-                   <Label x:Name="StatusLabel" Style="{StaticResource WorkshopLabel}" />
-                   AFTER: The status display is the empty picker below. DisplayStatus="Pending"
-                   supplies the initial display; ShowTask supplies an existing task's actual
-                   status. No Items, ItemsSource, or selection/save handler is added. -->
+              <!-- BEFORE: This picker had no save subscription and showed
+                   ToolTipProperties.Text="Status options are not available yet".
+                   AFTER: The code-behind subscribes to StatusChangeRequested after loading
+                   the task. Pending/Complete selections now save with rollback on failure. -->
               <Border Style="{StaticResource WorkshopCard}" Padding="0">
                 <local:WorkshopStatusPicker x:Name="StatusPicker" DisplayStatus="Pending"
                                             Style="{StaticResource WorkshopPicker}"
                                             FontSize="20"
                                             SemanticProperties.Description="Task status"
-                                            ToolTipProperties.Text="Status options are not available yet" />
+                                            ToolTipProperties.Text="Status changes are saved immediately" />
               </Border>
               <Label Text="Task type" Style="{StaticResource WorkshopSubtitle}"
                      Margin="0,12,0,0" />

@@ -2,43 +2,55 @@ using HomeMaintenanceMAUI.Models;
 using HomeMaintenanceMAUI.Models.Records;
 
 namespace HomeMaintenanceMAUI {
-  // BEFORE: This file/class did not exist. TaskDetailsPage used a read-only StatusLabel.
-  // AFTER: This empty picker displays the supplied status inside its field without adding
-  // choices, a status-change handler, or any task persistence behavior.
-  /// <summary>Provides an empty status dropdown for the team's future task actions.</summary>
+  // The team's Pending/Complete choices are retained. Loading a saved value only updates
+  // the display; a deliberate selection asks the owning row/details page to save it.
+  /// <summary>Separates a requested status change from the last successfully saved value.</summary>
   public class WorkshopStatusPicker : WorkshopFilterPicker {
-    // Parameterless constructor to set ItemsSource of each picker
+    /// <summary>Suppresses save requests while bindings or rollback synchronize selection.</summary>
+    private bool _isSynchronizing;
+
+    /// <summary>Requests that the owner save SelectedItem before accepting its new value.</summary>
+    public event EventHandler? StatusChangeRequested;
+
+    /// <summary>Loads the existing status choices and visibly selects the Pending default.</summary>
     public WorkshopStatusPicker() {
+      // BEFORE:
+      // ItemsSource = Enum.GetValues<Status>().ToList();
+      // // SelectedIndex = Array.IndexOf(Enum.GetValues<Status>(), DisplayStatus);
+      // SelectedIndexChanged += OnPickerSelectedIndexChanged;
+      // WHY: Pending already equaled the property's default, so its change callback did
+      // not run and details could show no selection. AFTER: Explicitly show the default.
       ItemsSource = Enum.GetValues<Status>().ToList();
-      // SelectedIndex = Array.IndexOf(Enum.GetValues<Status>(), DisplayStatus);
       SelectedIndexChanged += OnPickerSelectedIndexChanged;
+      ShowStatus(DisplayStatus);
     }
-    /// <summary>Stores only the status text displayed by this presentation control.</summary>
+    /// <summary>Stores the saved status, independently of an unconfirmed picker selection.</summary>
     public static readonly BindableProperty DisplayStatusProperty = BindableProperty.Create(
         nameof(DisplayStatus), typeof(Status), typeof(WorkshopStatusPicker), Status.Pending,
-        defaultBindingMode: BindingMode.TwoWay, propertyChanged: OnDisplayStatusChanged);
+        // BEFORE: defaultBindingMode: BindingMode.TwoWay
+        // WHY: TaskRecord is immutable; assigning a control property cannot persist it.
+        // AFTER: Load one way and explicitly request a save from the owning screen.
+        defaultBindingMode: BindingMode.OneWay, propertyChanged: OnDisplayStatusChanged);
 
-    /// <summary>Gets or sets display text; Pending is the initial empty-dropdown caption.</summary>
+    /// <summary>Gets or sets the last saved status; new controls default to Pending.</summary>
     public Status DisplayStatus {
       get { return (Status)GetValue(DisplayStatusProperty); }
       set { SetValue(DisplayStatusProperty, value); }
     }
 
-    /// <summary>Refreshes the visible caption when a different task is displayed.</summary>
-    // Commented this iteration of the function out to test
-    // private static void OnDisplayStatusChanged(BindableObject bindable, object oldValue,
-    // object newValue) {
-    //  ((WorkshopStatusPicker)bindable).UpdateDisplayedStatus();
-    // }
-
-    // Testing this implementation of OnDisplayStatusChanged instead to display the correct status
-    private static void OnDisplayStatusChanged(BindableObject bindable, object oldValue, object newValue) {
-      if (bindable is WorkshopStatusPicker picker && newValue is Status newStatus) {
-        int targetIndex = Array.IndexOf(Enum.GetValues<Status>(), newStatus);
-        if (picker.SelectedIndex != targetIndex) {
-          picker.SelectedIndex = targetIndex;
-        }
-      }
+    /// <summary>Refreshes selection from a binding without requesting a database write.</summary>
+    private static void OnDisplayStatusChanged(
+        BindableObject bindable, object oldValue, object newValue) {
+      // BEFORE (the complete executable body):
+      // if (bindable is WorkshopStatusPicker picker && newValue is Status newStatus) {
+      //   int targetIndex = Array.IndexOf(Enum.GetValues<Status>(), newStatus);
+      //   if (picker.SelectedIndex != targetIndex) {
+      //     picker.SelectedIndex = targetIndex;
+      //   }
+      // }
+      // WHY: Programmatic selection raised the same event as user input.
+      // AFTER: Synchronize under a guard, so binding/recycling cannot trigger autosave.
+      ((WorkshopStatusPicker)bindable).SynchronizeSelection();
     }
 
     /// <summary>Applies the caption after the themed native picker has been created.</summary>
@@ -47,42 +59,79 @@ namespace HomeMaintenanceMAUI {
       UpdateDisplayedStatus();
     }
 
+    /// <summary>Requests persistence only for a new selection made outside synchronization.</summary>
     private void OnPickerSelectedIndexChanged(object? sender, EventArgs e) {
-      if (SelectedIndex >= 0 && SelectedItem is Status selectedStatus) {
-        if (DisplayStatus != selectedStatus) {
-          DisplayStatus = selectedStatus;
-        }
+      // BEFORE:
+      // if (SelectedIndex >= 0 && SelectedItem is Status selectedStatus) {
+      //   if (DisplayStatus != selectedStatus) {
+      //     DisplayStatus = selectedStatus;
+      //   }
+      // }
+      // WHY: This only changed the control, making an unsaved value look accepted.
+      // AFTER: The row/details owner saves first, then calls ShowStatus with the result.
+      if (!_isSynchronizing && SelectedItem is Status selectedStatus &&
+          selectedStatus != DisplayStatus) {
+        StatusChangeRequested?.Invoke(this, EventArgs.Empty);
       }
     }
 
-    // This is supposed to be an override that populates the picker with the status of the attached task when dashboard page is opened
+    /// <summary>Loads a row's saved status without treating recycled bindings as user edits.</summary>
     protected override void OnBindingContextChanged() {
-      base.OnBindingContextChanged();
-
-      // Ensure items exist before setting the index
-      if (ItemsSource == null) {
-        ItemsSource = Enum.GetValues<Status>().ToList();
-      }
-
-      // Read the attached task's status directly when the row binds
-      if (BindingContext is TaskRecord task) {
-        DisplayStatus = task.Status;
-        SelectedIndex = Array.IndexOf(Enum.GetValues<Status>(), task.Status);
+      // BEFORE (the complete executable body):
+      // base.OnBindingContextChanged();
+      // if (ItemsSource == null) {
+      //   ItemsSource = Enum.GetValues<Status>().ToList();
+      // }
+      // if (BindingContext is TaskRecord task) {
+      //   DisplayStatus = task.Status;
+      //   SelectedIndex = Array.IndexOf(Enum.GetValues<Status>(), task.Status);
+      // }
+      // WHY: Assigning selection during row binding could raise a save event.
+      // AFTER: Guard the base binding update as well as the explicit task assignment.
+      bool wasSynchronizing = _isSynchronizing;
+      _isSynchronizing = true;
+      try {
+        base.OnBindingContextChanged();
+        if (BindingContext is TaskRecord task) {
+          ShowStatus(task.Status);
+        }
+      } finally {
+        _isSynchronizing = wasSynchronizing;
       }
     }
 
-    /// <summary>Shows the caption inside the empty field without adding selectable items.</summary>
+    /// <summary>Accepts a saved value or restores it after a failed save, without resaving.</summary>
+    /// <param name="status">The persisted status that the control should display.</param>
+    public void ShowStatus(Status status) {
+      DisplayStatus = status;
+      // Also synchronize when the value is unchanged, including a failed-save rollback.
+      SynchronizeSelection();
+    }
+
+    /// <summary>Matches selection to DisplayStatus while suppressing save requests.</summary>
+    private void SynchronizeSelection() {
+      bool wasSynchronizing = _isSynchronizing;
+      _isSynchronizing = true;
+      try {
+        SelectedItem = Enum.IsDefined(DisplayStatus) ? DisplayStatus : null;
+      } finally {
+        _isSynchronizing = wasSynchronizing;
+      }
+    }
+
+    /// <summary>Applies the saved selection and keeps the native field free of duplicate labels.</summary>
     private void UpdateDisplayedStatus() {
+      SynchronizeSelection();
 #if WINDOWS
       if (Handler?.PlatformView is Microsoft.UI.Xaml.Controls.ComboBox picker) {
-        // MAUI Title becomes a separate Windows Header. PlaceholderText keeps the status
-        // inside the field, with the native dropdown arrow and no duplicate heading.
         picker.Header = null;
-        picker.PlaceholderText = null;
+        // BEFORE: picker.PlaceholderText = null;
+        // AFTER: Initialize a readable fallback from the saved status when the handler loads.
+        picker.PlaceholderText = DisplayStatus.ToString();
       }
 #else
-      // On the other MAUI platforms Title is the empty picker's visible prompt.
-      Title = "Pending";
+      // BEFORE: Title = "Pending"; AFTER: Match the actual saved status as the prompt.
+      Title = DisplayStatus.ToString();
 #endif
     }
   }
