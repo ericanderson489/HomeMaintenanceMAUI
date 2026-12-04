@@ -1,4 +1,5 @@
 using HomeMaintenanceMAUI.Models.Records;
+using HomeMaintenanceMAUI.Services;
 
 namespace HomeMaintenanceMAUI {
   // NEW FILE: No TaskDetailsPage class existed on the branch before these local GUI changes.
@@ -15,15 +16,29 @@ namespace HomeMaintenanceMAUI {
 
     /// <summary>Prevents repeated Edit clicks from opening more than one editor.</summary>
     private bool _isOpeningEditor;
+    // Identifies the account that originally opened this task.
+    private readonly string? _taskOwnerUsername;
+
+    // Prevents overlapping saves and navigation during saving.
+    private bool _isSavingStatus;
+
+    // Notifies the originating task list after a successful save.
+    internal event Action<TaskRecord>? TaskStatusSaved;
 
     /// <summary>Copies the selected task's display values into the read-only job sheet.</summary>
     /// <param name="task">The existing record supplied by the task list.</param>
     internal TaskDetailsPage(TaskRecord task) {
       InitializeComponent();
+
       _task = task;
-      // BEFORE: The six display assignments now in ShowTask were directly in this constructor.
-      // AFTER: ShowTask(task); also runs after a successful edit, refreshing the same labels.
+
+      _taskOwnerUsername =
+          UserSession.CurrentAccount?.GetAccountUserName();
+
       ShowTask(task);
+
+      // Subscribe after displaying the initial saved status.
+      StatusPicker.StatusChangeRequested += OnTaskStatusChanged;
     }
 
     /// <summary>Refreshes the read-only fields and retains the snapshot for the next edit.</summary>
@@ -35,30 +50,103 @@ namespace HomeMaintenanceMAUI {
           ? "No notes added."
           : task.Description;
       DueDateLabel.Text = task.DueDate.ToString("MMM d, yyyy");
-      StatusLabel.Text = task.Status.ToString();
+      StatusPicker.ShowStatus(task.Status);
       TaskTypeLabel.Text = task.Type;
       RepeatLabel.Text = task.Repeat.ToString();
     }
-
-    /// <summary>Opens the existing task in the editor and refreshes details after it saves.</summary>
-    private async void OnEditTaskClicked(object sender, EventArgs e) {
-      // BEFORE: EditTaskButton had IsEnabled="False" and no Clicked handler.
-      // AFTER: Clicked="OnEditTaskClicked" opens new TaskEditorPage(_task), so Save has the
-      // existing record's ID. This new handler does not create or write any task itself.
-      if (_isOpeningEditor || _isClosing) {
+    /// <summary>
+    /// Saves a status change requested from the task details page.
+    /// </summary>
+    private async void OnTaskStatusChanged(object? sender, EventArgs e) {
+      if (StatusPicker.SelectedItem is not Models.Status newStatus) {
         return;
       }
-      _isOpeningEditor = true;
+
+      // Prevent saves during navigation or another save.
+      if (_isSavingStatus || _isOpeningEditor ||
+          _isClosing || newStatus == _task.Status) {
+        StatusPicker.ShowStatus(_task.Status);
+        return;
+      }
+
+      _isSavingStatus = true;
+
+      StatusPicker.IsEnabled = false;
       EditTaskButton.IsEnabled = false;
       CloseButton.IsEnabled = false;
+
+      TaskRecord saved;
+
+      try {
+        string? username =
+            UserSession.CurrentAccount?.GetAccountUserName();
+
+        // Verify that the current account owns the task.
+        if (username is null ||
+            !string.Equals(username, _taskOwnerUsername,
+                StringComparison.Ordinal)) {
+          throw new InvalidOperationException(
+              "Sign in again and reopen the task.");
+        }
+
+        // Save using our existing persistence method.
+        saved = new AccountStore().UpdateTaskStatus(
+            username, _task, newStatus);
+      } catch (Exception ex) when (
+            ex is IOException or UnauthorizedAccessException or
+            InvalidDataException or InvalidOperationException or
+            ArgumentException) {
+        // Restore the previous status if saving fails.
+        StatusPicker.ShowStatus(_task.Status);
+
+        System.Diagnostics.Debug.WriteLine(
+            $"Unable to save task status: {ex}");
+
+        await DisplayAlert(
+            "Status not saved",
+            "The status could not be saved. " +
+            "The previous selection was restored.",
+            "OK");
+
+        return;
+      } finally {
+        StatusPicker.IsEnabled = true;
+        EditTaskButton.IsEnabled = true;
+        CloseButton.IsEnabled = true;
+
+        _isSavingStatus = false;
+      }
+
+      // Display and retain the successfully saved record.
+      ShowTask(saved);
+
+      // Notify the originating task list.
+      TaskStatusSaved?.Invoke(saved);
+    }
+    /// <summary>Opens the existing task in the editor and refreshes details after it saves.</summary>
+    private async void OnEditTaskClicked(object sender, EventArgs e) {
+      if (_isOpeningEditor || _isClosing || _isSavingStatus) {
+        return;
+      }
+
+      _isOpeningEditor = true;
+
+      EditTaskButton.IsEnabled = false;
+      CloseButton.IsEnabled = false;
+      StatusPicker.IsEnabled = false;
+
       try {
         var editor = new TaskEditorPage(_task);
+
         editor.TaskSaved += ShowTask;
+
         await Navigation.PushAsync(editor);
       } finally {
         _isOpeningEditor = false;
+
         EditTaskButton.IsEnabled = true;
         CloseButton.IsEnabled = true;
+        StatusPicker.IsEnabled = true;
       }
     }
 
@@ -66,7 +154,7 @@ namespace HomeMaintenanceMAUI {
     private async void OnCloseClicked(object sender, EventArgs e) {
       // BEFORE: if (_isClosing) {
       // AFTER: if (_isClosing || _isOpeningEditor) { avoids closing during an Edit transition.
-      if (_isClosing || _isOpeningEditor) {
+      if (_isClosing || _isOpeningEditor || _isSavingStatus) {
         return;
       }
 

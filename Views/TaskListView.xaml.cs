@@ -131,7 +131,12 @@ namespace HomeMaintenanceMAUI {
       ViewDetailsButton.IsEnabled = false;
       try {
         // Pass the existing immutable record directly; no account or task data is written.
-        await Navigation.PushAsync(new TaskDetailsPage(task));
+        var details = new TaskDetailsPage(task);
+
+        // Receive the updated record when its status changes.
+        details.TaskStatusSaved += AcceptSavedTask;
+
+        await Navigation.PushAsync(details);
       } finally {
         _isOpeningDetails = false;
         ViewDetailsButton.IsEnabled = _selectedTask is not null;

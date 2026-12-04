@@ -90,7 +90,16 @@
               <Label Text="Due date" Style="{StaticResource WorkshopSubtitle}" />
               <Label x:Name="DueDateLabel" Style="{StaticResource WorkshopLabel}" />
               <Label Text="Status" Style="{StaticResource WorkshopSubtitle}" Margin="0,12,0,0" />
-              <Label x:Name="StatusLabel" Style="{StaticResource WorkshopLabel}" />
+              <!-- Allows status changes directly from the details page. -->
+              <Border Style="{StaticResource WorkshopCard}" Padding="0">
+                <local:WorkshopStatusPicker
+                      x:Name="StatusPicker"
+                      DisplayStatus="Pending"
+                      Style="{StaticResource WorkshopPicker}"
+                      FontSize="20"
+                      SemanticProperties.Description="Task status"
+                      ToolTipProperties.Text="Status changes are saved immediately" />  
+              </Border>
               <Label Text="Task type" Style="{StaticResource WorkshopSubtitle}"
                      Margin="0,12,0,0" />
               <Label x:Name="TaskTypeLabel" Style="{StaticResource WorkshopLabel}"
