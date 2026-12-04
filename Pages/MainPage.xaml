@@ -1,0 +1,147 @@
+<?xml version="1.0" encoding="utf-8" ?>
+<ContentPage xmlns="http://schemas.microsoft.com/dotnet/2021/maui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2009/xaml"
+             xmlns:local="clr-namespace:HomeMaintenanceMAUI"
+             x:Class="HomeMaintenanceMAUI.MainPage"
+             Title="Sign in"
+             Shell.NavBarIsVisible="False"
+             BackgroundColor="{DynamicResource WorkshopCanvas}">
+  <!-- GUI theme bindings: the following original expressions were fixed light colors.
+       BEFORE: BackgroundColor="{StaticResource WorkshopBackground}"
+       AFTER:  BackgroundColor="{DynamicResource WorkshopCanvas}"
+       BEFORE: TextColor="{StaticResource WorkshopPaper}"
+       AFTER:  TextColor="{DynamicResource WorkshopOnNavy}"
+       BEFORE: BackgroundColor="{StaticResource WorkshopPaper}"
+       AFTER:  BackgroundColor="{DynamicResource WorkshopSurface}"
+       BEFORE: Stroke="{StaticResource WorkshopSteel}"
+       AFTER:  Stroke="{DynamicResource WorkshopBorder}"
+       These replacements update appearance only; task bindings and handlers are unchanged. -->
+  <!-- BEFORE: This page had no theme behavior.
+       AFTER: Initialize our saved appearance and follow it for native input controls.
+       The team's application constructor and authentication handlers remain unchanged. -->
+  <ContentPage.Behaviors>
+    <local:WorkshopLightThemeBehavior />
+  </ContentPage.Behaviors>
+  <!-- Authentication buttons retain their existing handlers; Cancel only closes the app. -->
+  <Grid ColumnDefinitions="46*,54*" RowDefinitions="Auto,*">
+    <Grid.Behaviors>
+      <local:WorkshopAccountLayoutBehavior />
+    </Grid.Behaviors>
+    <VisualStateManager.VisualStateGroups>
+      <VisualStateGroup x:Name="AccountLayoutStates">
+        <VisualState x:Name="Wide">
+          <VisualState.Setters>
+            <Setter TargetName="BrandPanel" Property="Grid.RowSpan" Value="2" />
+            <Setter TargetName="BrandPanel" Property="Grid.ColumnSpan" Value="1" />
+            <Setter TargetName="BrandPanel" Property="HeightRequest" Value="-1" />
+            <Setter TargetName="BrandPanel" Property="RowDefinitions" Value="3*,5*,Auto" />
+            <Setter TargetName="BrandPanel" Property="RowSpacing" Value="18" />
+            <Setter TargetName="BrandSign" Property="HeightRequest" Value="-1" />
+            <Setter TargetName="WorkshopImage" Property="IsVisible" Value="True" />
+            <Setter TargetName="Slogan" Property="IsVisible" Value="True" />
+            <Setter TargetName="FormScroll" Property="Grid.Column" Value="1" />
+            <Setter TargetName="FormScroll" Property="Grid.ColumnSpan" Value="1" />
+            <Setter TargetName="FormScroll" Property="Grid.Row" Value="0" />
+            <Setter TargetName="FormScroll" Property="Grid.RowSpan" Value="2" />
+          </VisualState.Setters>
+        </VisualState>
+        <VisualState x:Name="Narrow">
+          <VisualState.Setters>
+            <Setter TargetName="BrandPanel" Property="Grid.RowSpan" Value="1" />
+            <Setter TargetName="BrandPanel" Property="Grid.ColumnSpan" Value="2" />
+            <Setter TargetName="BrandPanel" Property="HeightRequest" Value="180" />
+            <Setter TargetName="BrandPanel" Property="RowDefinitions" Value="*" />
+            <Setter TargetName="BrandSign" Property="HeightRequest" Value="-1" />
+            <Setter TargetName="BrandPanel" Property="RowSpacing" Value="0" />
+            <Setter TargetName="WorkshopImage" Property="IsVisible" Value="False" />
+            <Setter TargetName="Slogan" Property="IsVisible" Value="False" />
+            <Setter TargetName="FormScroll" Property="Grid.Column" Value="0" />
+            <Setter TargetName="FormScroll" Property="Grid.ColumnSpan" Value="2" />
+            <Setter TargetName="FormScroll" Property="Grid.Row" Value="1" />
+            <Setter TargetName="FormScroll" Property="Grid.RowSpan" Value="1" />
+          </VisualState.Setters>
+        </VisualState>
+      </VisualStateGroup>
+    </VisualStateManager.VisualStateGroups>
+
+    <!-- Star-sized rows grow with the window; the navy panel fills the entire left column. -->
+    <Grid x:Name="BrandPanel" Grid.RowSpan="2"
+          RowDefinitions="3*,5*,Auto" Padding="22,24,22,20" RowSpacing="18"
+          BackgroundColor="{StaticResource WorkshopNavy}">
+      <local:WorkshopSign x:Name="BrandSign"
+                          MinimumHeightRequest="0"
+                          HorizontalOptions="Fill" VerticalOptions="Fill" />
+      <Image x:Name="WorkshopImage" Grid.Row="1"
+             Source="workshop_illustration.png" Aspect="AspectFit"
+             HorizontalOptions="Fill" VerticalOptions="Fill"
+             SemanticProperties.Description="Workbench, pegboard tools, and navy tool cabinet" />
+      <Label x:Name="Slogan" Grid.Row="2"
+             Text="A little upkeep.&#10;A lot of peace of mind."
+             Style="{StaticResource WorkshopPageHeading}" FontSize="36"
+             TextColor="{DynamicResource WorkshopOnNavy}"
+             HorizontalTextAlignment="Center" HorizontalOptions="Fill" />
+    </Grid>
+    <!-- Scrolling keeps every account field and action reachable when the keyboard opens. -->
+    <ScrollView x:Name="FormScroll" Grid.Column="1" Grid.RowSpan="2">
+      <Border Margin="16,18"
+              Padding="24"
+              VerticalOptions="Start"
+              BackgroundColor="{DynamicResource WorkshopSurface}"
+              Stroke="{DynamicResource WorkshopBorder}"
+              StrokeThickness="0">
+        <VerticalStackLayout Spacing="12">
+          <Label Text="Welcome back." Style="{StaticResource WorkshopPageHeading}" />
+          <local:WorkshopRuler WidthRequest="140"
+                               HeightRequest="12"
+                               HorizontalOptions="Start"
+                               Margin="0,0,0,14" />
+          <Label Text="Username" Style="{StaticResource WorkshopLabel}" />
+          <Border Stroke="{DynamicResource WorkshopBorder}" StrokeThickness="1"
+                  StrokeShape="Rectangle" Padding="0">
+            <Entry x:Name="UsernameEntry"
+                   Style="{StaticResource WorkshopEntry}"
+                   HeightRequest="36" MinimumHeightRequest="36"
+                   SemanticProperties.Description="Username" />
+          </Border>
+          <Label Text="Password" Style="{StaticResource WorkshopLabel}" />
+          <Border Stroke="{DynamicResource WorkshopBorder}" StrokeThickness="1"
+                  StrokeShape="Rectangle" Padding="0">
+            <Entry x:Name="PasswordEntry"
+                   IsPassword="True"
+                   Style="{StaticResource WorkshopEntry}"
+                   HeightRequest="36" MinimumHeightRequest="36"
+                   SemanticProperties.Description="Password" />
+          </Border>
+          <FlexLayout Direction="Row" Wrap="Wrap" Margin="0,38,0,0">
+            <Button Text="Sign in"
+                    Style="{StaticResource WorkshopPrimaryButton}"
+                    Margin="0,0,10,10"
+                    Clicked="OnLoginClicked" />
+            <Button Text="Create account"
+                    Style="{StaticResource WorkshopButton}"
+                    Margin="0,0,10,10"
+                    Clicked="OnCreateAccountClicked" />
+            <!-- BEFORE: our Cancel button was exactly:
+            <Button Text="Cancel"
+                    Style="{StaticResource WorkshopButton}"
+                    Margin="0,0,0,10"
+                    Clicked="OnCancelClicked" />
+            AFTER: the button is exactly the block below. Only IsVisible was added;
+            iOS cannot quit programmatically, so it no longer offers this inactive action.
+            <Button Text="Cancel"
+                    IsVisible="{OnPlatform Default=True, iOS=False}"
+                    Style="{StaticResource WorkshopButton}"
+                    Margin="0,0,0,10"
+                    Clicked="OnCancelClicked" />
+            -->
+            <Button Text="Cancel"
+                    IsVisible="{OnPlatform Default=True, iOS=False}"
+                    Style="{StaticResource WorkshopButton}"
+                    Margin="0,0,0,10"
+                    Clicked="OnCancelClicked" />
+          </FlexLayout>
+        </VerticalStackLayout>
+      </Border>
+    </ScrollView>
+  </Grid>
+</ContentPage>
