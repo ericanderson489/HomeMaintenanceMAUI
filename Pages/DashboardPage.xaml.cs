@@ -1,5 +1,6 @@
 using HomeMaintenanceMAUI.Services;
 using HomeMaintenanceMAUI.Models; // Added 11/11/26
+using HomeMaintenanceMAUI.Models.Records;
 
 namespace HomeMaintenanceMAUI {
   /// <summary>Hosts the Workshop screens reached by the existing successful-login route.</summary>
@@ -9,6 +10,12 @@ namespace HomeMaintenanceMAUI {
     /// </summary>
     public DashboardPage() {
       InitializeComponent();
+      // Refresh the dashboard when either task list saves a status.
+      HomeView.FindByName<TaskListView>("UpcomingJobs")
+          .TaskStatusSaved += OnTaskStatusSaved;
+
+      TasksView.FindByName<TaskListView>("JobList")
+          .TaskStatusSaved += OnTaskStatusSaved;
       // BEFORE (the rest of this constructor):
       // ShowWorkspace(HomeView);
       // No dashboard Back behavior existed, so Shell could pop back to the login page.
@@ -39,43 +46,58 @@ namespace HomeMaintenanceMAUI {
     }
 
     /// <summary>Reloads the task lists and display totals when the dashboard becomes visible.</summary>
+    /// <summary>
+    /// Reloads tasks when the dashboard becomes visible.
+    /// </summary>
     protected override async void OnAppearing() {
-      // Reloads the data when the dashboard comes back into view
       base.OnAppearing();
+      await ReloadTasksAsync();
+    }
 
+    /// <summary>
+    /// Refreshes both task lists and counters after a status change.
+    /// </summary>
+    private async void OnTaskStatusSaved(TaskRecord saved) {
+      await ReloadTasksAsync();
+    }
+
+    /// <summary>
+    /// Loads the latest saved tasks and refreshes the dashboard.
+    /// </summary>
+    private async Task ReloadTasksAsync() {
       var account = UserSession.CurrentAccount;
+
       if (account is null)
         return;
 
       try {
-        // BEFORE:
-        // var activeTasks = new AccountStore()
-        //     .LoadTasks(account.GetAccountUserName())
-        //     .Where(task => !task.IsArchived && task.Status == Status.Pending)
-        //     .OrderBy(task => task.DueDate)
-        //     .ToList();
-        // AFTER: Retain the result of the same single read for the summary, then apply
-        // the unchanged pending/unarchived filter and ordering to both existing lists:
-        // var tasks = new AccountStore().LoadTasks(account.GetAccountUserName());
-        // var activeTasks = tasks
-        //     .Where(task => !task.IsArchived && task.Status == Status.Pending)
-        //     .OrderBy(task => task.DueDate)
-        //     .ToList();
-        var tasks = new AccountStore().LoadTasks(account.GetAccountUserName());
+        // Load the latest records from storage.
+        var tasks = new AccountStore()
+            .LoadTasks(account.GetAccountUserName());
+
+        // Identify pending tasks that have not been archived.
         var activeTasks = tasks
-            .Where(task => !task.IsArchived && task.Status == Status.Pending)
+            .Where(task => !task.IsArchived &&
+                           task.Status == Status.Pending)
             .OrderBy(task => task.DueDate)
             .ToList();
 
+        // Refresh both task lists.
         TasksView.SetTasks(tasks);
         HomeView.SetTasks(activeTasks);
-        // NEW: No summary was supplied before. Include completed records for Finished;
-        // the two list inputs above keep their existing pending/unarchived behavior.
+
+        // Refresh the dashboard counters.
         HomeView.SetTaskSummary(tasks);
       } catch (Exception ex) when (
-            ex is IOException or UnauthorizedAccessException or InvalidDataException) {
-        System.Diagnostics.Debug.WriteLine($"Unable to load dashboard tasks: {ex}");
-        await DisplayAlert("Tasks unavailable", "The saved tasks could not be loaded.", "OK");
+            ex is IOException or UnauthorizedAccessException or
+            InvalidDataException) {
+        System.Diagnostics.Debug.WriteLine(
+            $"Unable to load dashboard tasks: {ex}");
+
+        await DisplayAlert(
+            "Tasks unavailable",
+            "The saved tasks could not be loaded.",
+            "OK");
       }
     }
 
