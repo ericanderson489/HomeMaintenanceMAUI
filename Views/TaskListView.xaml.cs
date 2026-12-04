@@ -1,13 +1,23 @@
 using HomeMaintenanceMAUI.Models.Records;
+using HomeMaintenanceMAUI.Services;
 
 namespace HomeMaintenanceMAUI {
-  /// <summary>Displays the Workshop table and footer without loading or changing tasks.</summary>
+  /// <summary>
+  /// Displays tasks and handles requested status changes.
+  /// </summary>
   public partial class TaskListView : ContentView {
     /// <summary>Holds the selected display record for the footer's details action.</summary>
     private TaskRecord? _selectedTask;
     /// <summary>Prevents multiple pages from opening for rapid repeated row clicks.</summary>
     private bool _isOpeningDetails;
+    // Prevents overlapping status save requests.
+    private bool _isSavingStatus;
 
+    // Identifies the account that owns the displayed tasks.
+    private string? _taskOwnerUsername;
+
+    // Notifies the parent view when a task status is saved.
+    internal event Action<TaskRecord>? TaskStatusSaved;
     // BEFORE: The table had no retained source list or selected ordering field.
     // AFTER: Keep a GUI-only snapshot and selected sort; account storage remains untouched.
     /// <summary>Retains the records last supplied by the existing list-loading code.</summary>
@@ -27,26 +37,32 @@ namespace HomeMaintenanceMAUI {
       set { EmptyMessageLabel.Text = value; }
     }
     /// <summary>Displays the supplied records and clears selection when the list is refreshed.</summary>
+    /// <summary>
+    /// Loads the tasks and records which account owns them.
+    /// </summary>
     internal void SetTasks(IReadOnlyList<TaskRecord> tasks) {
-      // BEFORE: The first executable line was TaskRows.ItemsSource = tasks;
-      // AFTER: Prepend the two lines below, then keep the team's original ItemsSource and
-      // empty-message assignments unchanged. Sorting copies references, not task values:
-      // _sourceTasks = tasks.ToArray();
-      // tasks = WorkshopTaskOrdering.Order(_sourceTasks, _sortOrder);
       _sourceTasks = tasks.ToArray();
-      tasks = WorkshopTaskOrdering.Order(_sourceTasks, _sortOrder);
-      // BEFORE: SetTasks only assigned these two display values:
-      // TaskRows.ItemsSource = tasks;
-      // EmptyMessageLabel.IsVisible = tasks.Count == 0;
-      // AFTER: Keep both assignments and clear the previous selection with:
-      // TaskRows.SelectedItem = null;
-      // _selectedTask = null;
-      // ViewDetailsButton.IsEnabled = false;
-      // SelectionHintLabel.IsVisible = tasks.Count > 0;
+
+      _taskOwnerUsername =
+          UserSession.CurrentAccount?.GetAccountUserName();
+
+      ShowTaskRows();
+    }
+
+    /// <summary>
+    /// Displays the cached tasks using the current sort order.
+    /// </summary>
+    private void ShowTaskRows() {
+      IReadOnlyList<TaskRecord> tasks =
+          WorkshopTaskOrdering.Order(_sourceTasks, _sortOrder);
+
       TaskRows.ItemsSource = tasks;
       EmptyMessageLabel.IsVisible = tasks.Count == 0;
+
+      // Clear the previous row selection.
       TaskRows.SelectedItem = null;
       _selectedTask = null;
+
       ViewDetailsButton.IsEnabled = false;
       SelectionHintLabel.IsVisible = tasks.Count > 0;
     }
@@ -54,13 +70,12 @@ namespace HomeMaintenanceMAUI {
     /// <summary>Changes this table's order without reloading or writing task storage.</summary>
     /// <param name="order">The ordering requested by this table's header control.</param>
     internal void SetSortOrder(WorkshopTaskSort order) {
-      // BEFORE: No SetSortOrder method existed.
-      // AFTER: Reuse the GUI refresh with the cached records and the selected display order.
       if (_sortOrder == order) {
         return;
       }
+
       _sortOrder = order;
-      SetTasks(_sourceTasks);
+      ShowTaskRows();
     }
 
     /// <summary>Keeps headings and rows aligned at a readable width when the viewport resizes.</summary>
@@ -121,6 +136,83 @@ namespace HomeMaintenanceMAUI {
         _isOpeningDetails = false;
         ViewDetailsButton.IsEnabled = _selectedTask is not null;
       }
+    }
+    /// <summary>
+    /// Saves a status change for the task associated with
+    /// the dropdown that raised the event.
+    /// </summary>
+    private async void OnTaskStatusChanged(object? sender, EventArgs e) {
+      // Identify the picker, its associated task, and the new status.
+      if (sender is not WorkshopStatusPicker picker ||
+          picker.BindingContext is not TaskRecord currentTask ||
+          picker.SelectedItem is not Models.Status newStatus) {
+        return;
+      }
+
+      // Prevent overlapping saves and unnecessary status changes.
+      if (_isSavingStatus || currentTask.Status == newStatus) {
+        picker.ShowStatus(currentTask.Status);
+        return;
+      }
+
+      _isSavingStatus = true;
+      picker.IsEnabled = false;
+
+      TaskRecord saved;
+
+      try {
+        string? username =
+            UserSession.CurrentAccount?.GetAccountUserName();
+
+        // Verify that the displayed task belongs to the current account.
+        if (username is null ||
+            !string.Equals(username, _taskOwnerUsername,
+                StringComparison.Ordinal)) {
+          throw new InvalidOperationException(
+              "Sign in again and reopen the task.");
+        }
+
+        // Persist the new status using AccountStore.
+        saved = new AccountStore().UpdateTaskStatus(
+            username, currentTask, newStatus);
+      } catch (Exception ex) when (
+            ex is IOException or UnauthorizedAccessException or
+            InvalidDataException or InvalidOperationException or
+            ArgumentException) {
+        // Restore the previous status if saving failed.
+        picker.ShowStatus(currentTask.Status);
+
+        System.Diagnostics.Debug.WriteLine(
+            $"Unable to save task status: {ex}");
+
+        await Shell.Current.DisplayAlert(
+            "Status not saved",
+            "The status could not be saved. " +
+            "The previous selection was restored.",
+            "OK");
+
+        return;
+      } finally {
+        picker.IsEnabled = true;
+        _isSavingStatus = false;
+      }
+
+      // Accept the persisted status and refresh the displayed record.
+      picker.ShowStatus(saved.Status);
+      AcceptSavedTask(saved);
+    }
+    /// <summary>
+    /// Replaces the displayed task with the persisted record
+    /// and notifies the parent view of the change.
+    /// </summary>
+    private void AcceptSavedTask(TaskRecord saved) {
+      _sourceTasks = _sourceTasks
+          .Select(task => task.Id == saved.Id ? saved : task)
+          .ToArray();
+
+      ShowTaskRows();
+
+      TaskStatusSaved?.Invoke(saved);
     }
   }
 }

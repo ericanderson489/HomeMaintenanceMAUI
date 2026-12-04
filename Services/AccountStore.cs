@@ -209,7 +209,33 @@ internal sealed class AccountStore
     }
     return saved;
   }
+  /// <summary>
+  /// Updates the status of an existing task using the
+  /// existing task persistence method.
+  /// </summary>
+  public TaskRecord UpdateTaskStatus(
+      string username,
+      TaskRecord original,
+      Status status) {
+    // Validate the account and task.
+    ArgumentException.ThrowIfNullOrWhiteSpace(username);
+    ArgumentNullException.ThrowIfNull(original);
 
+    // Ensure the requested status is valid.
+    if (!Enum.IsDefined(status)) {
+      throw new ArgumentOutOfRangeException(
+          nameof(status),
+          "Select a supported task status.");
+    }
+
+    // Create a copy of the task with its updated status.
+    TaskRecord edited = original with {
+      Status = status
+    };
+
+    // Save the updated task using existing persistence logic.
+    return UpdateTask(username, original, edited);
+  }
   // Saves a newly registered account.
   // Existing usernames cannot be overwritten.
   public void CreateAccount(Account account)
