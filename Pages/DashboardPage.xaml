@@ -78,7 +78,7 @@
            AFTER: The Settings action sits at its bottom without changing the existing rows. -->
       <local:WorkshopNavigationButton x:Name="SettingsButton" Grid.Row="4" Text="Settings"
               Clicked="OnSettingsClicked" VerticalOptions="End"
-              HeightRequest="44" MinimumHeightRequest="44"
+              
               Style="{StaticResource WorkshopNavigationButton}" />
       <Button Grid.Row="5" Text="Sign out" Clicked="OnSignOutClicked"
               HorizontalOptions="Start"
