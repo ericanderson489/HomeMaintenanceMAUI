@@ -12,4 +12,9 @@ internal sealed record AccountRecord(
     string FirstName,
     string LastName,
     PasswordRecord Password,
-    List<TaskRecord> Tasks);
+    List<TaskRecord> Tasks) {
+  // Existing accounts without this property
+  // will start with an empty renovation list.
+  public List<RenovationRecord> Renovations { get; init; }
+      = new();
+}

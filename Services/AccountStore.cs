@@ -71,8 +71,106 @@ internal sealed class AccountStore
         string path = GetAccountPath(username);
         return ReadAccount(path).Tasks.ToList();
     }
-    // Method to save a task. Method added 11/11/26
-    public void AddTask(string username, TaskRecord task) {
+  /// <summary>
+  /// Loads renovation projects belonging to a specific account.
+  /// </summary>
+  public List<RenovationRecord> LoadRenovations(string username) {
+    ArgumentException.ThrowIfNullOrWhiteSpace(username);
+
+    string path = GetAccountPath(username);
+
+    AccountRecord account = ReadAccount(path);
+
+    return account.Renovations.ToList();
+  }
+  /// <summary>
+  /// Adds a renovation project to an existing account.
+  /// </summary>
+  public void AddRenovation(
+      string username,
+      RenovationRecord renovation) {
+    ArgumentException.ThrowIfNullOrWhiteSpace(username);
+    ArgumentNullException.ThrowIfNull(renovation);
+
+    // Validate the project information.
+    ArgumentException.ThrowIfNullOrWhiteSpace(renovation.Name);
+
+    if (renovation.Id == Guid.Empty) {
+      throw new ArgumentException(
+          "The renovation must have a valid ID.");
+    }
+
+    if (!Enum.IsDefined(renovation.Status)) {
+      throw new ArgumentException(
+          "Invalid renovation status.");
+    }
+
+    if (renovation.EstimatedCost < 0 ||
+        renovation.ActualCost < 0) {
+      throw new ArgumentException(
+          "Project costs cannot be negative.");
+    }
+
+    if (renovation.TargetCompletionDate.HasValue &&
+        renovation.TargetCompletionDate.Value.Date <
+        renovation.StartDate.Date) {
+      throw new ArgumentException(
+          "Completion date cannot precede the start date.");
+    }
+
+    string path = GetAccountPath(username);
+
+    // Use the same account lock as maintenance task saves.
+    using FileStream writeLock = new(
+        path + ".lock",
+        FileMode.OpenOrCreate,
+        FileAccess.Write,
+        FileShare.None);
+
+    AccountRecord account = ReadAccount(path);
+
+    // Prevent duplicate renovation IDs.
+    if (account.Renovations.Any(
+        project => project.Id == renovation.Id)) {
+      throw new InvalidOperationException(
+          "This renovation already exists.");
+    }
+
+    if (account.Revision == int.MaxValue) {
+      throw new InvalidDataException(
+          "The account revision cannot be increased.");
+    }
+
+    // Preserve existing account information and tasks.
+    AccountRecord updated = account with {
+      Revision = account.Revision + 1,
+      Renovations = [.. account.Renovations, renovation]
+    };
+
+    // Write to a temporary file before replacing
+    // the existing account file.
+    string tempPath =
+        path + "." + Guid.NewGuid().ToString("N") + ".tmp";
+
+    try {
+      using (FileStream stream = new(
+          tempPath,
+          FileMode.CreateNew,
+          FileAccess.Write,
+          FileShare.None)) {
+        JsonSerializer.Serialize(
+            stream, updated, JsonOptions);
+
+        stream.Flush(true);
+      }
+
+      File.Move(tempPath, path, overwrite: true);
+    } finally {
+      File.Delete(tempPath);
+    }
+  }
+  // Method to save a task. Method added 11/11/26
+  public void AddTask(string username, TaskRecord task) {
     string path = GetAccountPath(username);
     // Hold the lock from read through replacement so two app instances
     // can't read the same revision and overwrite each other's changes.
@@ -276,8 +374,10 @@ internal sealed class AccountStore
                 string.IsNullOrWhiteSpace(record.FirstName) ||
                 string.IsNullOrWhiteSpace(record.LastName) ||
                 !PasswordSecurity.IsValid(record.Password) ||
-                record.Tasks is null)
-            {   // The record is invalid or missing required fields.
+                record.Tasks is null ||
+                record.Renovations is null ||
+                record.Renovations.Any(project => project is null)) {   
+                // The record is invalid or missing required fields.
                 throw new InvalidDataException(
                     "An account file contains invalid data.");
             }

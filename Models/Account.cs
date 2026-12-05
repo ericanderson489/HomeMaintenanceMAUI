@@ -55,22 +55,23 @@ public class Account {
         // Initialize task list
         m_userTasks = new List<Tasks>();
   }
-    // Creates a record containing the account information needed for storage.
-    // This does not write anything to disk.
-    internal AccountRecord Snapshot()
-    {
-        return new AccountRecord(
-            Schema: 3,
-            Revision: 0,
-            UserName: m_userName,
-            FirstName: m_firstName,
-            LastName: m_lastName,
-            Password: m_password,
-            Tasks: new List<TaskRecord>()
-        );
-    }
-    // Creates an Account object from a previously saved record.
-    internal static Account Restore(AccountRecord record)
+  // Creates a record containing the account information needed for storage.
+  // This does not write anything to disk.
+  internal AccountRecord Snapshot() {
+    return new AccountRecord(
+        Schema: 3,
+        Revision: 0,
+        UserName: m_userName,
+        FirstName: m_firstName,
+        LastName: m_lastName,
+        Password: m_password,
+        Tasks: new List<TaskRecord>()
+    ) {
+      Renovations = new List<RenovationRecord>()
+    };
+  }
+  // Creates an Account object from a previously saved record.
+  internal static Account Restore(AccountRecord record)
     {
         return new Account(record);
     }
