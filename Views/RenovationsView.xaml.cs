@@ -6,7 +6,18 @@ namespace HomeMaintenanceMAUI;
 
 public partial class RenovationsView : ContentView {
   private bool _isSaving;
+  // The original project being edited.
+  // Null indicates that a new project is being created.
+  private RenovationRecord? _editingProject;
 
+  // Stores the account that owns the displayed projects.
+  private string? _projectOwnerUsername;
+
+  // Stores the account that opened the form.
+  private string? _formOwnerUsername;
+
+  // Stores all loaded projects for filtering.
+  private List<RenovationRecord> _sourceProjects = new();
   public RenovationsView() {
     InitializeComponent();
 
@@ -14,28 +25,92 @@ public partial class RenovationsView : ContentView {
     ProjectStatusPicker.ItemsSource =
         Enum.GetValues<RenovationStatus>().ToList();
 
+    // Populate the project filters.
+    ProjectFilterPicker.ItemsSource = new List<string>
+    {
+        "All projects",
+        "Planned",
+        "In progress",
+        "Completed",
+        "Archived"
+    };
+
+    ProjectFilterPicker.SelectedIndex = 0;
+
     ResetForm();
   }
 
   // Opens the project creation form.
   private void OnNewProjectClicked(
-      object? sender, EventArgs e) {
-    ResetForm();
-
-    ProjectForm.IsVisible = true;
-    NewProjectButton.IsVisible = false;
-  }
-
-  // Closes the form without saving.
-  private void OnCancelClicked(
-      object? sender, EventArgs e) {
-    if (_isSaving)
+    object? sender, EventArgs e) {
+    if (_isSaving || ProjectForm.IsVisible)
       return;
 
     ResetForm();
 
-    ProjectForm.IsVisible = false;
-    NewProjectButton.IsVisible = true;
+    _formOwnerUsername =
+        UserSession.CurrentAccount?.GetAccountUserName();
+
+    if (_formOwnerUsername is null)
+      return;
+
+    ProjectForm.IsVisible = true;
+    NewProjectButton.IsVisible = false;
+  }
+  // Opens the existing form with a project's saved values.
+  private async Task EditProjectAsync(
+      RenovationRecord project) {
+    if (_isSaving || ProjectForm.IsVisible)
+      return;
+
+    string? username =
+        UserSession.CurrentAccount?.GetAccountUserName();
+
+    if (username is null ||
+        !string.Equals(username, _projectOwnerUsername,
+            StringComparison.Ordinal))
+      return;
+
+    ResetForm();
+
+    // Retain the original record for the update operation.
+    _editingProject = project;
+    _formOwnerUsername = username;
+
+    ProjectFormHeading.Text = "Edit renovation project";
+    SaveProjectButton.Text = "Save changes";
+
+    // Populate the form with the existing project data.
+    ProjectNameEntry.Text = project.Name;
+    DescriptionEditor.Text = project.Description;
+
+    StartDatePicker.Date = project.StartDate;
+
+    HasTargetDateCheckBox.IsChecked =
+        project.TargetCompletionDate.HasValue;
+
+    TargetDatePicker.Date =
+        project.TargetCompletionDate ?? project.StartDate;
+
+    TargetDatePicker.IsVisible =
+        project.TargetCompletionDate.HasValue;
+
+    ProjectStatusPicker.SelectedItem = project.Status;
+
+    EstimatedCostEntry.Text =
+        project.EstimatedCost.ToString("0.00");
+
+    ActualCostEntry.Text =
+        project.ActualCost.ToString("0.00");
+
+    ProjectForm.IsVisible = true;
+    NewProjectButton.IsVisible = false;
+
+    // Scroll back to the form.
+    await RenovationsScroll.ScrollToAsync(
+        ProjectForm,
+        ScrollToPosition.Start,
+        true);
   }
 
   // Shows the optional completion date picker.
@@ -46,6 +121,11 @@ public partial class RenovationsView : ContentView {
 
   // Restores the default form values.
   private void ResetForm() {
+    _editingProject = null;
+    _formOwnerUsername = null;
+
+    ProjectFormHeading.Text = "New renovation project";
+    SaveProjectButton.Text = "Create project";
     ProjectNameEntry.Text = string.Empty;
     DescriptionEditor.Text = string.Empty;
 
@@ -92,7 +172,16 @@ public partial class RenovationsView : ContentView {
 
       return;
     }
+    // Ensure the account has not changed since opening the form.
+    if (!string.Equals(username, _formOwnerUsername,
+            StringComparison.Ordinal)) {
+      await Shell.Current.DisplayAlert(
+          "Account changed",
+          "Reopen the project form before saving.",
+          "OK");
 
+      return;
+    }
     string name =
         ProjectNameEntry.Text?.Trim() ?? "";
 
@@ -153,20 +242,38 @@ public partial class RenovationsView : ContentView {
     }
 
     // Construct the record that will be saved.
-    RenovationRecord project = new(
-        Id: Guid.NewGuid(),
-        Name: name,
-        Description: description,
-        StartDate: startDate,
-        TargetCompletionDate: targetDate,
-        Status: status,
-        EstimatedCost: estimatedCost,
-        ActualCost: actualCost
-    );
+    // Create a new record or copy the existing project.
+    RenovationRecord project = _editingProject is null
+        ? new RenovationRecord(
+            Id: Guid.NewGuid(),
+            Name: name,
+            Description: description,
+            StartDate: startDate,
+            TargetCompletionDate: targetDate,
+            Status: status,
+            EstimatedCost: estimatedCost,
+            ActualCost: actualCost)
+        : _editingProject with {
+          Name = name,
+          Description = description,
+          StartDate = startDate,
+          TargetCompletionDate = targetDate,
+          Status = status,
+          EstimatedCost = estimatedCost,
+          ActualCost = actualCost
+        };
 
     try {
-      new AccountStore().AddRenovation(
-          username, project);
+      AccountStore store = new();
+
+      if (_editingProject is null) {
+        // Save a newly created project.
+        store.AddRenovation(username, project);
+      } else {
+        // Update an existing project.
+        store.UpdateRenovation(
+            username, _editingProject, project);
+      }
     } catch (Exception ex) when (
           ex is IOException or
           UnauthorizedAccessException or
@@ -207,23 +314,34 @@ public partial class RenovationsView : ContentView {
   }
 
   // Loads projects belonging to the signed-in account.
+  // Loads projects belonging to the signed-in account.
   internal async Task ReloadProjectsAsync() {
-    // Remove any previously displayed account data.
+    string? username =
+        UserSession.CurrentAccount?.GetAccountUserName();
+
+    // Clear the form if the signed-in account has changed.
+    if (!string.Equals(username, _projectOwnerUsername,
+            StringComparison.Ordinal)) {
+      ResetForm();
+      ProjectForm.IsVisible = false;
+      NewProjectButton.IsVisible = true;
+    }
+
+    _projectOwnerUsername = username;
+    _sourceProjects.Clear();
+
     ProjectList.Children.Clear();
     EmptyMessage.IsVisible = true;
     EmptyMessage.Text = "No renovation projects yet.";
-
-    string? username =
-        UserSession.CurrentAccount?.GetAccountUserName();
 
     if (username is null)
       return;
 
     try {
-      var projects = new AccountStore()
+      _sourceProjects = new AccountStore()
           .LoadRenovations(username);
 
-      ShowProjects(projects);
+      ApplyProjectFilter();
     } catch (Exception ex) when (
           ex is IOException or
           UnauthorizedAccessException or
@@ -240,7 +358,111 @@ public partial class RenovationsView : ContentView {
           "OK");
     }
   }
+  // Filters the projects without changing saved data.
+  private void ApplyProjectFilter() {
+    IEnumerable<RenovationRecord> filtered =
+        ProjectFilterPicker.SelectedIndex switch {
+          1 => _sourceProjects.Where(project =>
+              !project.IsArchived &&
+              project.Status == RenovationStatus.Planned),
 
+          2 => _sourceProjects.Where(project =>
+              !project.IsArchived &&
+              project.Status == RenovationStatus.InProgress),
+
+          3 => _sourceProjects.Where(project =>
+              !project.IsArchived &&
+              project.Status == RenovationStatus.Completed),
+
+          4 => _sourceProjects.Where(project =>
+              project.IsArchived),
+
+          _ => _sourceProjects.Where(project =>
+              !project.IsArchived)
+        };
+
+    EmptyMessage.Text =
+        ProjectFilterPicker.SelectedIndex == 4
+            ? "No archived renovation projects."
+            : "No renovation projects match this filter.";
+
+    ShowProjects(filtered);
+  }
+  // Saves a status or archive change from a project card.
+  private async Task SaveProjectActionAsync(
+      RenovationRecord project,
+      Func<AccountStore, string, RenovationRecord> saveAction) {
+    if (_isSaving || ProjectForm.IsVisible)
+      return;
+
+    string? username =
+        UserSession.CurrentAccount?.GetAccountUserName();
+
+    // Ensure the displayed project belongs to this account.
+    if (username is null ||
+        !string.Equals(username, _projectOwnerUsername,
+            StringComparison.Ordinal))
+      return;
+
+    _isSaving = true;
+
+    try {
+      try {
+        AccountStore store = new();
+
+        saveAction(store, username);
+      } catch (Exception ex) when (
+            ex is IOException or
+            UnauthorizedAccessException or
+            InvalidDataException or
+            InvalidOperationException or
+            ArgumentException) {
+        System.Diagnostics.Debug.WriteLine(
+            $"Unable to update {project.Name}: {ex}");
+
+        await Shell.Current.DisplayAlert(
+            "Project not updated",
+            "The renovation could not be updated.",
+            "OK");
+
+        return;
+      }
+
+      await ReloadProjectsAsync();
+    } finally {
+      _isSaving = false;
+    }
+  }
+  // Marks a project complete or reopens it.
+  private Task ChangeProjectStatusAsync(
+      RenovationRecord project) {
+    RenovationStatus newStatus =
+        project.Status == RenovationStatus.Completed
+            ? RenovationStatus.InProgress
+            : RenovationStatus.Completed;
+
+    return SaveProjectActionAsync(
+        project,
+        (store, username) =>
+            store.UpdateRenovationStatus(
+                username, project, newStatus));
+  }
+  // Archives a project or restores it to the regular list.
+  private Task ChangeProjectArchiveAsync(
+      RenovationRecord project) {
+    return SaveProjectActionAsync(
+        project,
+        (store, username) =>
+            store.SetRenovationArchived(
+                username, project, !project.IsArchived));
+  }
+  private void OnProjectFilterChanged(
+    object? sender, EventArgs e) {
+    if (ProjectList is null || EmptyMessage is null)
+      return;
+
+    ApplyProjectFilter();
+  }
   // Displays the saved renovation projects.
   private void ShowProjects(
       IEnumerable<RenovationRecord> projects) {
@@ -297,7 +519,53 @@ public partial class RenovationsView : ContentView {
     layout.Children.Add(
         CreateProjectLabel(
             $"Actual cost: {project.ActualCost:C2}"));
+    // Display the recorded completion date, if available.
+    if (project.CompletedAt.HasValue) {
+      layout.Children.Add(
+          CreateProjectLabel(
+              $"Marked complete: " +
+              $"{project.CompletedAt.Value.ToLocalTime():MMM d, yyyy}"));
+    }
 
+    // Create the project action buttons.
+    FlexLayout actions = new() {
+      Direction = Microsoft.Maui.Layouts.FlexDirection.Row,
+      Wrap = Microsoft.Maui.Layouts.FlexWrap.Wrap
+    };
+
+    // Archived projects are read-only until restored.
+    if (!project.IsArchived) {
+      Button editButton = CreateActionButton("Edit");
+
+      editButton.Clicked += async (sender, e) =>
+          await EditProjectAsync(project);
+
+      actions.Children.Add(editButton);
+
+      string statusText =
+          project.Status == RenovationStatus.Completed
+              ? "Reopen"
+              : "Mark complete";
+
+      Button statusButton =
+          CreateActionButton(statusText);
+
+      statusButton.Clicked += async (sender, e) =>
+          await ChangeProjectStatusAsync(project);
+
+      actions.Children.Add(statusButton);
+    }
+
+    // Archived projects can be restored.
+    Button archiveButton = CreateActionButton(
+        project.IsArchived ? "Restore" : "Archive");
+
+    archiveButton.Clicked += async (sender, e) =>
+        await ChangeProjectArchiveAsync(project);
+
+    actions.Children.Add(archiveButton);
+
+    layout.Children.Add(actions);
     Border card = new() {
       Content = layout
     };
@@ -309,7 +577,19 @@ public partial class RenovationsView : ContentView {
 
     return card;
   }
+  // Creates a button using the existing Workshop theme.
+  private Button CreateActionButton(string text) {
+    Button button = new() {
+      Text = text,
+      Margin = new Thickness(0, 4, 8, 4)
+    };
 
+    button.SetDynamicResource(
+        VisualElement.StyleProperty,
+        "WorkshopButton");
+
+    return button;
+  }
   // Creates labels using the existing Workshop styles.
   private Label CreateProjectLabel(
       string text,

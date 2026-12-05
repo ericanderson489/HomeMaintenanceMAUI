@@ -5,7 +5,7 @@
              x:Class="HomeMaintenanceMAUI.RenovationsView"
              BackgroundColor="{DynamicResource WorkshopCanvas}">
 
-  <ScrollView>
+  <ScrollView x:Name="RenovationsScroll">
     <VerticalStackLayout Padding="20,16" Spacing="20">
 
       <!-- Page heading -->
@@ -34,9 +34,10 @@
 
         <VerticalStackLayout Spacing="12">
 
-          <Label Text="New renovation project"
-                           Style="{StaticResource WorkshopPageHeading}"
-                           FontSize="24" />
+          <Label x:Name="ProjectFormHeading"
+                    Text="New renovation project"
+                    Style="{StaticResource WorkshopPageHeading}"
+                    FontSize="24" />
 
           <Label Text="Project name"
                            Style="{StaticResource WorkshopLabel}" />
@@ -110,7 +111,10 @@
       <Label Text="Your projects"
                    Style="{StaticResource WorkshopPageHeading}"
                    FontSize="26" />
-
+      <local:WorkshopFilterPicker
+              x:Name="ProjectFilterPicker"
+              Style="{StaticResource WorkshopPicker}"
+              SelectedIndexChanged="OnProjectFilterChanged" />
       <Label x:Name="EmptyMessage"
                    Text="No renovation projects yet."
                    Style="{StaticResource WorkshopSubtitle}" />
