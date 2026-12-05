@@ -112,7 +112,17 @@ public partial class RenovationsView : ContentView {
         ScrollToPosition.Start,
         true);
   }
+  // Closes the creation or editing form without saving.
+  private void OnCancelClicked(
+      object? sender, EventArgs e) {
+    if (_isSaving)
+      return;
 
+    ResetForm();
+
+    ProjectForm.IsVisible = false;
+    NewProjectButton.IsVisible = true;
+  }
   // Shows the optional completion date picker.
   private void OnTargetDateChanged(
       object? sender, CheckedChangedEventArgs e) {
