@@ -4,29 +4,120 @@
              xmlns:local="clr-namespace:HomeMaintenanceMAUI"
              x:Class="HomeMaintenanceMAUI.RenovationsView"
              BackgroundColor="{DynamicResource WorkshopCanvas}">
-  <!-- GUI theme bindings: the following original expressions were fixed light colors.
-       BEFORE: BackgroundColor="{StaticResource WorkshopBackground}"
-       AFTER:  BackgroundColor="{DynamicResource WorkshopCanvas}"
-       These replacements update appearance only; task bindings and handlers are unchanged. -->
-  <!-- This destination contains presentation-only text until renovation details are defined. -->
+
   <ScrollView>
     <VerticalStackLayout Padding="20,16" Spacing="20">
-      <VerticalStackLayout Spacing="8" Margin="0,0,0,8">
-        <Label Text="Renovations" Style="{StaticResource WorkshopPageHeading}" Margin="8,0" />
-        <Label Text="Room for your next big project."
-               Style="{StaticResource WorkshopSubtitle}" Margin="6,2,0,0" />
+
+      <!-- Page heading -->
+      <VerticalStackLayout Spacing="8">
+        <Label Text="Renovations"
+                       Style="{StaticResource WorkshopPageHeading}" />
+
+        <Label Text="Plan and track your home improvement projects."
+                       Style="{StaticResource WorkshopSubtitle}" />
+
         <local:WorkshopRuler />
       </VerticalStackLayout>
-      <Border Style="{StaticResource WorkshopCard}" Padding="24">
+
+      <!-- Project creation button -->
+      <Button x:Name="NewProjectButton"
+                    Text="+ New project"
+                    HorizontalOptions="Start"
+                    Style="{StaticResource WorkshopPrimaryButton}"
+                    Clicked="OnNewProjectClicked" />
+
+      <!-- Project creation form -->
+      <Border x:Name="ProjectForm"
+                    IsVisible="False"
+                    Style="{StaticResource WorkshopCard}"
+                    Padding="20">
+
         <VerticalStackLayout Spacing="12">
-          <Label Text="Renovation tracking is coming soon."
-                 Style="{StaticResource WorkshopLabel}"
-                 FontFamily="{StaticResource WorkshopHeadingFont}" FontAttributes="Bold"
-                 FontSize="28" SemanticProperties.HeadingLevel="Level2" />
-          <Label Text="Your renovation projects and details will appear here."
-                 Style="{StaticResource WorkshopSubtitle}" />
+
+          <Label Text="New renovation project"
+                           Style="{StaticResource WorkshopPageHeading}"
+                           FontSize="24" />
+
+          <Label Text="Project name"
+                           Style="{StaticResource WorkshopLabel}" />
+
+          <Entry x:Name="ProjectNameEntry"
+                           Placeholder="Kitchen remodel" />
+
+          <Label Text="Description"
+                           Style="{StaticResource WorkshopLabel}" />
+
+          <Editor x:Name="DescriptionEditor"
+                            Placeholder="Describe your project"
+                            HeightRequest="100" />
+
+          <Label Text="Start date"
+                           Style="{StaticResource WorkshopLabel}" />
+
+          <DatePicker x:Name="StartDatePicker"
+                                MinimumDate="1900-01-01" />
+
+          <HorizontalStackLayout Spacing="8">
+            <CheckBox x:Name="HasTargetDateCheckBox"
+                                  CheckedChanged="OnTargetDateChanged" />
+
+            <Label Text="Set a target completion date"
+                               VerticalOptions="Center"
+                               Style="{StaticResource WorkshopLabel}" />
+          </HorizontalStackLayout>
+
+          <DatePicker x:Name="TargetDatePicker"
+                                IsVisible="False" />
+
+          <Label Text="Project status"
+                           Style="{StaticResource WorkshopLabel}" />
+
+          <local:WorkshopFilterPicker
+                        x:Name="ProjectStatusPicker"
+                        Style="{StaticResource WorkshopPicker}" />
+
+          <Label Text="Estimated cost ($)"
+                           Style="{StaticResource WorkshopLabel}" />
+
+          <Entry x:Name="EstimatedCostEntry"
+                           Keyboard="Numeric"
+                           Placeholder="0.00" />
+
+          <Label Text="Actual cost ($)"
+                           Style="{StaticResource WorkshopLabel}" />
+
+          <Entry x:Name="ActualCostEntry"
+                           Keyboard="Numeric"
+                           Placeholder="0.00" />
+
+          <HorizontalStackLayout Spacing="12">
+
+            <Button x:Name="SaveProjectButton"
+                                Text="Create project"
+                                Style="{StaticResource WorkshopPrimaryButton}"
+                                Clicked="OnSaveProjectClicked" />
+
+            <Button Text="Cancel"
+                                Style="{StaticResource WorkshopButton}"
+                                Clicked="OnCancelClicked" />
+
+          </HorizontalStackLayout>
+
         </VerticalStackLayout>
       </Border>
+
+      <!-- Saved projects -->
+      <Label Text="Your projects"
+                   Style="{StaticResource WorkshopPageHeading}"
+                   FontSize="26" />
+
+      <Label x:Name="EmptyMessage"
+                   Text="No renovation projects yet."
+                   Style="{StaticResource WorkshopSubtitle}" />
+
+      <VerticalStackLayout x:Name="ProjectList"
+                                 Spacing="12" />
+
     </VerticalStackLayout>
   </ScrollView>
 </ContentView>

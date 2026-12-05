@@ -126,7 +126,12 @@ internal sealed class AccountStore
         FileMode.OpenOrCreate,
         FileAccess.Write,
         FileShare.None);
-
+    renovation = renovation with {
+      CompletedAt =
+        renovation.Status == RenovationStatus.Completed
+            ? DateTime.UtcNow
+            : null
+    };
     AccountRecord account = ReadAccount(path);
 
     // Prevent duplicate renovation IDs.
@@ -168,6 +173,159 @@ internal sealed class AccountStore
     } finally {
       File.Delete(tempPath);
     }
+  }
+  /// <summary>
+  /// Updates an existing renovation project while preserving its ID.
+  /// </summary>
+  public RenovationRecord UpdateRenovation(
+      string username,
+      RenovationRecord original,
+      RenovationRecord edited) {
+    ArgumentException.ThrowIfNullOrWhiteSpace(username);
+    ArgumentNullException.ThrowIfNull(original);
+    ArgumentNullException.ThrowIfNull(edited);
+    ArgumentException.ThrowIfNullOrWhiteSpace(edited.Name);
+
+    // An edited project must retain its original ID.
+    if (edited.Id != original.Id) {
+      throw new ArgumentException(
+          "An edit must keep the original renovation ID.");
+    }
+
+    if (!Enum.IsDefined(edited.Status)) {
+      throw new ArgumentException(
+          "Invalid renovation status.");
+    }
+
+    if (edited.EstimatedCost < 0 || edited.ActualCost < 0) {
+      throw new ArgumentException(
+          "Project costs cannot be negative.");
+    }
+
+    if (edited.TargetCompletionDate.HasValue &&
+        edited.TargetCompletionDate.Value.Date <
+        edited.StartDate.Date) {
+      throw new ArgumentException(
+          "Completion date cannot precede the start date.");
+    }
+
+    string path = GetAccountPath(username);
+
+    // Prevent simultaneous account writes.
+    using FileStream writeLock = new(
+        path + ".lock",
+        FileMode.OpenOrCreate,
+        FileAccess.Write,
+        FileShare.None);
+
+    AccountRecord account = ReadAccount(path);
+
+    List<RenovationRecord> renovations =
+        account.Renovations.ToList();
+
+    // Locate the existing project using its unique ID.
+    int index = renovations.FindIndex(
+        project => project.Id == original.Id);
+
+    // Prevent overwriting a project that has changed
+    // since it was loaded.
+    if (index < 0 || renovations[index] != original) {
+      throw new InvalidOperationException(
+          "This project has changed. Reload it before editing.");
+    }
+
+    if (renovations.Count(
+        project => project.Id == original.Id) != 1) {
+      throw new InvalidDataException(
+          "The account contains duplicate renovation IDs.");
+    }
+
+    if (account.Revision == int.MaxValue) {
+      throw new InvalidDataException(
+          "The account revision cannot be increased.");
+    }
+
+    // Copy the edited values onto the existing record.
+    RenovationRecord saved = renovations[index] with {
+      Name = edited.Name,
+      Description = edited.Description,
+      StartDate = edited.StartDate,
+      TargetCompletionDate = edited.TargetCompletionDate,
+      Status = edited.Status,
+      EstimatedCost = edited.EstimatedCost,
+      ActualCost = edited.ActualCost,
+      IsArchived = edited.IsArchived,
+
+      // Record when the project was completed.
+      // Clear the completion date if it is reopened.
+      CompletedAt =
+            edited.Status == RenovationStatus.Completed
+                ? renovations[index].CompletedAt ?? DateTime.UtcNow
+                : null
+    };
+
+    // Replace the original record in the collection.
+    renovations[index] = saved;
+
+    AccountRecord updated = account with {
+      Revision = account.Revision + 1,
+      Renovations = renovations
+    };
+
+    // Safely replace the existing account file.
+    string tempPath =
+        path + "." + Guid.NewGuid().ToString("N") + ".tmp";
+
+    try {
+      using (FileStream stream = new(
+          tempPath,
+          FileMode.CreateNew,
+          FileAccess.Write,
+          FileShare.None)) {
+        JsonSerializer.Serialize(
+            stream, updated, JsonOptions);
+
+        stream.Flush(true);
+      }
+
+      File.Move(tempPath, path, overwrite: true);
+    } finally {
+      File.Delete(tempPath);
+    }
+
+    return saved;
+  }
+  /// <summary>
+  /// Changes the status of an existing renovation.
+  /// </summary>
+  public RenovationRecord UpdateRenovationStatus(
+      string username,
+      RenovationRecord original,
+      RenovationStatus status) {
+    ArgumentNullException.ThrowIfNull(original);
+
+    RenovationRecord edited = original with {
+      Status = status
+    };
+
+    return UpdateRenovation(
+        username, original, edited);
+  }
+  /// <summary>
+  /// Archives or restores an existing renovation.
+  /// </summary>
+  public RenovationRecord SetRenovationArchived(
+      string username,
+      RenovationRecord original,
+      bool isArchived) {
+    ArgumentNullException.ThrowIfNull(original);
+
+    RenovationRecord edited = original with {
+      IsArchived = isArchived
+    };
+
+    return UpdateRenovation(
+        username, original, edited);
   }
   // Method to save a task. Method added 11/11/26
   public void AddTask(string username, TaskRecord task) {

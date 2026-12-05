@@ -114,8 +114,14 @@ namespace HomeMaintenanceMAUI {
     /// <summary>
     /// Displays the Renovations placeholder without loading or changing project data.
     /// </summary>
-    private void OnRenovationsClicked(object? sender, EventArgs e) {
+    /// <summary>
+    /// Displays renovations and loads the latest saved projects.
+    /// </summary>
+    private async void OnRenovationsClicked(
+        object? sender, EventArgs e) {
       ShowWorkspace(RenovationsView);
+
+      await RenovationsView.ReloadProjectsAsync();
     }
 
     /// <summary>Opens appearance settings and the inactive Windows-startup placeholder.</summary>

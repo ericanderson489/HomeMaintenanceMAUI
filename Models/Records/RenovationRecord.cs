@@ -11,5 +11,7 @@ internal sealed record RenovationRecord(
     DateTime? TargetCompletionDate = null,
     RenovationStatus Status = RenovationStatus.Planned,
     decimal EstimatedCost = 0m,
-    decimal ActualCost = 0m
+    decimal ActualCost = 0m,
+    DateTime? CompletedAt = null,
+    bool IsArchived = false
 );
