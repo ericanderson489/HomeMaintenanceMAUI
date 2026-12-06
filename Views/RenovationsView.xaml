@@ -18,6 +18,45 @@
 
         <local:WorkshopRuler />
       </VerticalStackLayout>
+      <!-- Renovation summary and quick filters -->
+      <Grid ColumnDefinitions="*,*"
+      RowDefinitions="Auto,Auto"
+      ColumnSpacing="12"
+      RowSpacing="12">
+
+        <Button x:Name="PlannedSummaryButton"
+            Grid.Row="0"
+            Grid.Column="0"
+            Text="Planned: 0"
+            Style="{StaticResource WorkshopButton}"
+            CommandParameter="2"
+            Clicked="OnSummaryFilterClicked" />
+
+        <Button x:Name="InProgressSummaryButton"
+            Grid.Row="0"
+            Grid.Column="1"
+            Text="In progress: 0"
+            Style="{StaticResource WorkshopButton}"
+            CommandParameter="3"
+            Clicked="OnSummaryFilterClicked" />
+
+        <Button x:Name="CompletedSummaryButton"
+            Grid.Row="1"
+            Grid.Column="0"
+            Text="Completed: 0"
+            Style="{StaticResource WorkshopButton}"
+            CommandParameter="4"
+            Clicked="OnSummaryFilterClicked" />
+
+        <Button x:Name="ArchivedSummaryButton"
+            Grid.Row="1"
+            Grid.Column="1"
+            Text="Archived: 0"
+            Style="{StaticResource WorkshopButton}"
+            CommandParameter="5"
+            Clicked="OnSummaryFilterClicked" />
+
+      </Grid>
 
       <!-- Project creation button -->
       <Button x:Name="NewProjectButton"

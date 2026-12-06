@@ -341,6 +341,8 @@ public partial class RenovationsView : ContentView {
 
     _projectOwnerUsername = username;
     _sourceProjects.Clear();
+    // Clear the previous account's summary.
+    UpdateProjectSummary();
 
     ProjectList.Children.Clear();
     EmptyMessage.IsVisible = true;
@@ -351,7 +353,10 @@ public partial class RenovationsView : ContentView {
 
     try {
       _sourceProjects = new AccountStore()
-          .LoadRenovations(username);
+    .LoadRenovations(username);
+
+      UpdateProjectSummary();
+      ApplyProjectFilter();
 
       ApplyProjectFilter();
     } catch (Exception ex) when (
@@ -414,6 +419,39 @@ public partial class RenovationsView : ContentView {
 
     ShowProjects(filtered);
   }
+  // Updates the summary using all loaded projects.
+  private void UpdateProjectSummary() {
+    int planned = _sourceProjects.Count(project =>
+        !project.IsArchived &&
+        project.Status == RenovationStatus.Planned);
+
+    int inProgress = _sourceProjects.Count(project =>
+        !project.IsArchived &&
+        project.Status == RenovationStatus.InProgress);
+
+    int completed = _sourceProjects.Count(project =>
+        !project.IsArchived &&
+        project.Status == RenovationStatus.Completed);
+
+    int archived = _sourceProjects.Count(project =>
+        project.IsArchived);
+
+    PlannedSummaryButton.Text = $"Planned: {planned}";
+    InProgressSummaryButton.Text = $"In progress: {inProgress}";
+    CompletedSummaryButton.Text = $"Completed: {completed}";
+    ArchivedSummaryButton.Text = $"Archived: {archived}";
+  }
+
+  // Selects a filter when a summary button is clicked.
+  private void OnSummaryFilterClicked(
+      object? sender, EventArgs e) {
+    if (sender is Button button &&
+        int.TryParse(
+            button.CommandParameter?.ToString(),
+            out int filterIndex)) {
+      ProjectFilterPicker.SelectedIndex = filterIndex;
+    }
+  }
   // Saves a status or archive change from a project card.
   private async Task SaveProjectActionAsync(
       RenovationRecord project,
@@ -474,13 +512,53 @@ public partial class RenovationsView : ContentView {
                 username, project, newStatus));
   }
   // Archives a project or restores it to the regular list.
-  private Task ChangeProjectArchiveAsync(
+  // Archives or restores an existing project.
+  private async Task ChangeProjectArchiveAsync(
       RenovationRecord project) {
-    return SaveProjectActionAsync(
+    if (_isSaving || ProjectForm.IsVisible)
+      return;
+
+    string? username =
+        UserSession.CurrentAccount?.GetAccountUserName();
+
+    if (username is null ||
+        !string.Equals(username, _projectOwnerUsername,
+            StringComparison.Ordinal))
+      return;
+
+    // Confirm before archiving a project.
+    if (!project.IsArchived) {
+      _isSaving = true;
+
+      try {
+        bool confirmed = await Shell.Current.DisplayAlert(
+            "Archive project?",
+            $"Archive '{project.Name}'?\n\n" +
+            "You can view and restore it using the Archived filter.",
+            "Archive",
+            "Cancel");
+
+        if (!confirmed)
+          return;
+      } finally {
+        _isSaving = false;
+      }
+    }
+
+    // Verify the account did not change during confirmation.
+    if (!string.Equals(
+        username,
+        UserSession.CurrentAccount?.GetAccountUserName(),
+        StringComparison.Ordinal))
+      return;
+
+    await SaveProjectActionAsync(
         project,
-        (store, username) =>
+        (store, accountUsername) =>
             store.SetRenovationArchived(
-                username, project, !project.IsArchived));
+                accountUsername,
+                project,
+                !project.IsArchived));
   }
   private void OnProjectFilterChanged(
     object? sender, EventArgs e) {
@@ -599,7 +677,34 @@ public partial class RenovationsView : ContentView {
     details.Children.Add(
         CreateProjectLabel(
             $"Actual cost: {project.ActualCost:C2}"));
+    // Calculate the remaining project budget.
+    decimal remainingBudget =
+        project.EstimatedCost - project.ActualCost;
 
+    if (project.EstimatedCost == 0m) {
+      details.Children.Add(
+          CreateProjectLabel("Budget: No estimate set"));
+    } else {
+      string budgetText = remainingBudget >= 0m
+          ? $"Remaining budget: {remainingBudget:C2}"
+          : $"Over budget: {Math.Abs(remainingBudget):C2}";
+
+      Label budgetLabel = CreateProjectLabel(budgetText);
+
+      budgetLabel.FontAttributes = FontAttributes.Bold;
+
+      // Use colors appropriate for both application themes.
+      budgetLabel.SetAppThemeColor(
+          Label.TextColorProperty,
+          remainingBudget >= 0m
+              ? Color.FromArgb("#166534")
+              : Color.FromArgb("#B91C1C"),
+          remainingBudget >= 0m
+              ? Color.FromArgb("#86EFAC")
+              : Color.FromArgb("#FCA5A5"));
+
+      details.Children.Add(budgetLabel);
+    }
     // Display the completion date if available.
     if (project.CompletedAt.HasValue) {
       details.Children.Add(
