@@ -27,14 +27,16 @@ public partial class RenovationsView : ContentView {
 
     // Populate the project filters.
     ProjectFilterPicker.ItemsSource = new List<string>
-    {
-        "All projects",
-        "Planned",
-        "In progress",
-        "Completed",
-        "Archived"
-    };
+{
+    "Active projects",
+    "All projects",
+    "Planned",
+    "In progress",
+    "Completed",
+    "Archived"
+};
 
+    // Default to displaying unfinished projects.
     ProjectFilterPicker.SelectedIndex = 0;
 
     ResetForm();
@@ -369,32 +371,46 @@ public partial class RenovationsView : ContentView {
     }
   }
   // Filters the projects without changing saved data.
+  // Filters the projects without changing saved data.
   private void ApplyProjectFilter() {
     IEnumerable<RenovationRecord> filtered =
         ProjectFilterPicker.SelectedIndex switch {
+          // All non-archived projects.
           1 => _sourceProjects.Where(project =>
+              !project.IsArchived),
+
+          // Planned projects.
+          2 => _sourceProjects.Where(project =>
               !project.IsArchived &&
               project.Status == RenovationStatus.Planned),
 
-          2 => _sourceProjects.Where(project =>
+          // Projects currently in progress.
+          3 => _sourceProjects.Where(project =>
               !project.IsArchived &&
               project.Status == RenovationStatus.InProgress),
 
-          3 => _sourceProjects.Where(project =>
+          // Completed projects.
+          4 => _sourceProjects.Where(project =>
               !project.IsArchived &&
               project.Status == RenovationStatus.Completed),
 
-          4 => _sourceProjects.Where(project =>
+          // Archived projects.
+          5 => _sourceProjects.Where(project =>
               project.IsArchived),
 
+          // Active projects (default).
           _ => _sourceProjects.Where(project =>
-              !project.IsArchived)
+              !project.IsArchived &&
+              project.Status != RenovationStatus.Completed)
         };
 
     EmptyMessage.Text =
-        ProjectFilterPicker.SelectedIndex == 4
-            ? "No archived renovation projects."
-            : "No renovation projects match this filter.";
+        ProjectFilterPicker.SelectedIndex switch {
+          0 => "No active renovation projects.",
+          4 => "No completed renovation projects.",
+          5 => "No archived renovation projects.",
+          _ => "No renovation projects match this filter."
+        };
 
     ShowProjects(filtered);
   }
@@ -492,46 +508,101 @@ public partial class RenovationsView : ContentView {
   }
 
   // Creates a visual card for one renovation project.
+  // Creates a collapsible card for one renovation project.
   private Border CreateProjectCard(
       RenovationRecord project) {
+    // Main container for the entire card.
     VerticalStackLayout layout = new() {
       Spacing = 8
     };
 
-    layout.Children.Add(
+    // Header remains visible when the card is collapsed.
+    Grid header = new() {
+      ColumnSpacing = 12,
+      ColumnDefinitions =
+        {
+            new ColumnDefinition
+            {
+                Width = GridLength.Star
+            },
+            new ColumnDefinition
+            {
+                Width = GridLength.Auto
+            }
+        }
+    };
+
+    VerticalStackLayout heading = new() {
+      Spacing = 4
+    };
+
+    heading.Children.Add(
         CreateProjectLabel(
             project.Name, "WorkshopPageHeading", 24));
 
-    layout.Children.Add(
+    heading.Children.Add(
         CreateProjectLabel(
             $"Status: {FormatStatus(project.Status)}"));
 
-    layout.Children.Add(
+    // Details can be expanded or collapsed.
+    VerticalStackLayout details = new() {
+      Spacing = 8,
+
+      // Completed and archived projects start collapsed.
+      IsVisible = !project.IsArchived &&
+            project.Status != RenovationStatus.Completed
+    };
+
+    Button expandButton = CreateActionButton(
+        details.IsVisible ? "Hide details" : "Show details");
+
+    expandButton.VerticalOptions = LayoutOptions.Center;
+
+    expandButton.Clicked += (sender, e) => {
+      details.IsVisible = !details.IsVisible;
+
+      expandButton.Text = details.IsVisible
+          ? "Hide details"
+          : "Show details";
+    };
+
+    // Position the heading and expand button.
+    header.Add(heading, 0, 0);
+    header.Add(expandButton, 1, 0);
+
+    layout.Children.Add(header);
+
+    // Project description.
+    details.Children.Add(
         CreateProjectLabel(
             string.IsNullOrWhiteSpace(project.Description)
                 ? "No description added."
                 : project.Description));
 
-    layout.Children.Add(
+    // Project dates.
+    details.Children.Add(
         CreateProjectLabel(
             $"Start date: {project.StartDate:MMM d, yyyy}"));
 
     string target = project.TargetCompletionDate
         ?.ToString("MMM d, yyyy") ?? "Not set";
 
-    layout.Children.Add(
-        CreateProjectLabel($"Target completion: {target}"));
+    details.Children.Add(
+        CreateProjectLabel(
+            $"Target completion: {target}"));
 
-    layout.Children.Add(
+    // Project costs.
+    details.Children.Add(
         CreateProjectLabel(
             $"Estimated cost: {project.EstimatedCost:C2}"));
 
-    layout.Children.Add(
+    details.Children.Add(
         CreateProjectLabel(
             $"Actual cost: {project.ActualCost:C2}"));
-    // Display the recorded completion date, if available.
+
+    // Display the completion date if available.
     if (project.CompletedAt.HasValue) {
-      layout.Children.Add(
+      details.Children.Add(
           CreateProjectLabel(
               $"Marked complete: " +
               $"{project.CompletedAt.Value.ToLocalTime():MMM d, yyyy}"));
@@ -566,7 +637,7 @@ public partial class RenovationsView : ContentView {
       actions.Children.Add(statusButton);
     }
 
-    // Archived projects can be restored.
+    // Archive or restore the project.
     Button archiveButton = CreateActionButton(
         project.IsArchived ? "Restore" : "Archive");
 
@@ -575,7 +646,12 @@ public partial class RenovationsView : ContentView {
 
     actions.Children.Add(archiveButton);
 
-    layout.Children.Add(actions);
+    // Add the action buttons to the collapsible section.
+    details.Children.Add(actions);
+
+    // Add the details below the header.
+    layout.Children.Add(details);
+
     Border card = new() {
       Content = layout
     };
