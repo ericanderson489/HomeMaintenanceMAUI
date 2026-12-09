@@ -80,6 +80,17 @@ namespace HomeMaintenanceMAUI
                         Platforms.Windows.WindowsNotificationService.SendNotification(
                             "Maintenance reminders", reminder);
                     }
+
+                     string? renovationReminder =
+                         MaintenanceReminderService.BuildRenovationReminder(
+                             accountStore.LoadRenovations(
+                                 account.GetAccountUserName()));
+
+                     if (renovationReminder is not null)
+                     {
+                         Platforms.Windows.WindowsNotificationService.SendNotification(
+                             "Renovation updates", renovationReminder);
+                     }
                 }
                 catch (Exception notificationError)
                 {

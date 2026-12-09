@@ -53,6 +53,28 @@ internal static class MaintenanceReminderService
         return string.Join("\n", sections);
     }
 
+    // Null means that there are no unarchived renovations to notify about.
+    // Show at most three project names so Windows can display the summary.
+    internal static string? BuildRenovationReminder(
+        IEnumerable<RenovationRecord> renovations)
+    {
+        List<RenovationRecord> activeRenovations = renovations
+            .Where(renovation => !renovation.IsArchived)
+            .OrderBy(renovation => renovation.StartDate)
+            .ToList();
+
+        if (activeRenovations.Count == 0)
+            return null;
+
+        string preview = string.Join(", ", activeRenovations.Take(3).Select(
+            renovation =>
+                $"{renovation.Name} ({renovation.Status})"));
+
+        return activeRenovations.Count > 3
+            ? $"Renovations ({activeRenovations.Count}): {preview}, +{activeRenovations.Count - 3} more"
+            : $"Renovations ({activeRenovations.Count}): {preview}";
+    }
+
     private static bool IsActive(TaskRecord task) =>
         !task.IsArchived && task.Status == Status.Pending;
 
