@@ -53,6 +53,7 @@ namespace HomeMaintenanceMAUI {
       StatusPicker.ShowStatus(task.Status);
       TaskTypeLabel.Text = task.Type;
       RepeatLabel.Text = task.Repeat.ToString();
+      UpdateTaskActionButtons();
     }
     /// <summary>
     /// Saves a status change requested from the task details page.
@@ -63,17 +64,23 @@ namespace HomeMaintenanceMAUI {
       }
 
       // Prevent saves during navigation or another save.
-      if (_isSavingStatus || _isOpeningEditor ||
-          _isClosing || newStatus == _task.Status) {
+      // BEFORE: if (_isSavingStatus || _isOpeningEditor ||
+      //     _isClosing || newStatus == _task.Status) {
+      // AFTER: Also guard lifecycle saves and prevent edits to archived records.
+      if (_isSavingStatus || _isOpeningEditor || _isChangingLifecycle ||
+          _isClosing || _task.IsArchived || newStatus == _task.Status) {
         StatusPicker.ShowStatus(_task.Status);
         return;
       }
 
       _isSavingStatus = true;
 
-      StatusPicker.IsEnabled = false;
-      EditTaskButton.IsEnabled = false;
-      CloseButton.IsEnabled = false;
+      // BEFORE:
+      // StatusPicker.IsEnabled = false;
+      // EditTaskButton.IsEnabled = false;
+      // CloseButton.IsEnabled = false;
+      // AFTER: Include Archive/Restore and Delete in the same save-state guard.
+      UpdateTaskActionButtons();
 
       TaskRecord saved;
 
@@ -110,11 +117,11 @@ namespace HomeMaintenanceMAUI {
 
         return;
       } finally {
-        StatusPicker.IsEnabled = true;
-        EditTaskButton.IsEnabled = true;
-        CloseButton.IsEnabled = true;
-
+        // BEFORE: StatusPicker.IsEnabled = true; EditTaskButton.IsEnabled = true;
+        // CloseButton.IsEnabled = true;
+        // AFTER: Respect archived state and enable the new lifecycle buttons only when idle.
         _isSavingStatus = false;
+        UpdateTaskActionButtons();
       }
 
       // Display and retain the successfully saved record.
@@ -122,31 +129,40 @@ namespace HomeMaintenanceMAUI {
 
       // Notify the originating task list.
       TaskStatusSaved?.Invoke(saved);
+      TasksChanged?.Invoke();
     }
     /// <summary>Opens the existing task in the editor and refreshes details after it saves.</summary>
     private async void OnEditTaskClicked(object sender, EventArgs e) {
-      if (_isOpeningEditor || _isClosing || _isSavingStatus) {
+      // BEFORE: if (_isOpeningEditor || _isClosing || _isSavingStatus) {
+      // AFTER: Restore archived tasks first, and wait for lifecycle writes before editing.
+      if (_isOpeningEditor || _isClosing || _isSavingStatus ||
+          _isChangingLifecycle || _task.IsArchived) {
         return;
       }
 
       _isOpeningEditor = true;
 
-      EditTaskButton.IsEnabled = false;
-      CloseButton.IsEnabled = false;
-      StatusPicker.IsEnabled = false;
+      // BEFORE: EditTaskButton.IsEnabled = false; CloseButton.IsEnabled = false;
+      // StatusPicker.IsEnabled = false;
+      // AFTER: Guard all actions while the editor is opening.
+      UpdateTaskActionButtons();
 
       try {
         var editor = new TaskEditorPage(_task);
 
-        editor.TaskSaved += ShowTask;
+        // BEFORE: editor.TaskSaved += ShowTask;
+        // WHY: Only the detail labels refreshed; recurrence or linked-project lists stayed stale.
+        // AFTER: Forward the save to list and linked renovation listeners as well.
+        editor.TaskSaved += OnTaskEdited;
 
         await Navigation.PushAsync(editor);
       } finally {
         _isOpeningEditor = false;
 
-        EditTaskButton.IsEnabled = true;
-        CloseButton.IsEnabled = true;
-        StatusPicker.IsEnabled = true;
+        // BEFORE: EditTaskButton.IsEnabled = true; CloseButton.IsEnabled = true;
+        // StatusPicker.IsEnabled = true;
+        // AFTER: Restore only actions allowed by the task's current archive state.
+        UpdateTaskActionButtons();
       }
     }
 
@@ -154,17 +170,19 @@ namespace HomeMaintenanceMAUI {
     private async void OnCloseClicked(object sender, EventArgs e) {
       // BEFORE: if (_isClosing) {
       // AFTER: if (_isClosing || _isOpeningEditor) { avoids closing during an Edit transition.
-      if (_isClosing || _isOpeningEditor || _isSavingStatus) {
+      // BEFORE: if (_isClosing || _isOpeningEditor || _isSavingStatus) {
+      // AFTER: Await lifecycle confirmation/save before closing the task being changed.
+      if (_isClosing || _isOpeningEditor || _isSavingStatus || _isChangingLifecycle) {
         return;
       }
 
       _isClosing = true;
-      CloseButton.IsEnabled = false;
+      UpdateTaskActionButtons();
       try {
         await Navigation.PopAsync();
       } finally {
         _isClosing = false;
-        CloseButton.IsEnabled = true;
+        UpdateTaskActionButtons();
       }
     }
   }

@@ -13,5 +13,10 @@ internal sealed record RenovationRecord(
     decimal EstimatedCost = 0m,
     decimal ActualCost = 0m,
     DateTime? CompletedAt = null,
-    bool IsArchived = false
+    // BEFORE: bool IsArchived = false
+    // WHY: Projects had no saved task links or checklist items.
+    // AFTER: Optional collections preserve compatibility with existing account files.
+    bool IsArchived = false,
+    List<Guid>? LinkedTaskIds = null,
+    List<RenovationChecklistItem>? Checklist = null
 );

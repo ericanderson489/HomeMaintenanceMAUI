@@ -16,4 +16,8 @@ internal sealed record TaskRecord(
     int Occurrence = 0,
     Guid? PreviousOccurrenceId = null,
     DateTime? CompletedAt = null,
-    bool IsArchived = false);
+    bool IsArchived = false,
+    // BEFORE: The record ended with bool IsArchived = false.
+    // WHY: Looking only for a child would recreate it after that child was permanently deleted.
+    // AFTER: Remember that this occurrence already generated its successor, even after deletion.
+    Guid? NextOccurrenceId = null);

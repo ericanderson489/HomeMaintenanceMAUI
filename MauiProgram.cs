@@ -21,9 +21,16 @@ namespace HomeMaintenanceMAUI
 
 #if WINDOWS
             builder.Services.AddSingleton<IStartupAppService, WindowsStartupAppService>();
+            // NEW: Scheduling is opt-in; constructing these services registers no Windows task.
+            builder.Services.AddSingleton<IBackgroundReminderScheduler,
+                WindowsBackgroundReminderScheduler>();
 #else
             builder.Services.AddSingleton<IStartupAppService, UnsupportedStartupAppService>();
+            builder.Services.AddSingleton<IBackgroundReminderScheduler,
+                UnsupportedBackgroundReminderScheduler>();
 #endif
+            builder.Services.AddSingleton(services => BackgroundReminderService.Create(
+                services.GetRequiredService<IBackgroundReminderScheduler>()));
 
 #if DEBUG
     		builder.Logging.AddDebug();

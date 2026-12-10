@@ -46,6 +46,40 @@
                  Style="{StaticResource WorkshopSubtitle}" FontSize="16" />
         </VerticalStackLayout>
       </Border>
+      <!-- NEW: Login reminders previously had no closed-app schedule or opt-in control. -->
+      <Border Style="{StaticResource WorkshopCard}" Padding="20">
+        <VerticalStackLayout Spacing="14">
+          <Label Text="Daily reminders" Style="{StaticResource WorkshopPageHeading}" FontSize="28"
+                 SemanticProperties.HeadingLevel="Level2" />
+          <Label Text="Get maintenance and renovation reminders even when the app is closed."
+                 Style="{StaticResource WorkshopLabel}" />
+          <Grid ColumnDefinitions="*,Auto" ColumnSpacing="16">
+            <Label Text="Enable daily Windows reminders" Style="{StaticResource WorkshopLabel}"
+                   VerticalOptions="Center" />
+            <Switch x:Name="DailyRemindersSwitch" Grid.Column="1"
+                    OnColor="{DynamicResource WorkshopGold}"
+                    SemanticProperties.Description="Enable daily Windows reminders" />
+          </Grid>
+          <Label Text="Daily reminder time" Style="{StaticResource WorkshopLabel}" />
+          <TimePicker x:Name="DailyReminderTimePicker" Time="09:00:00" Format="t"
+                      HorizontalOptions="Start"
+                      SemanticProperties.Description="Daily reminder time" />
+          <Button x:Name="SaveReminderSettingsButton" Text="Save reminder settings"
+                  Style="{StaticResource WorkshopPrimaryButton}" HorizontalOptions="Start"
+                  Clicked="OnSaveReminderSettingsClicked" />
+          <Button x:Name="ReloadReminderSettingsButton" Text="Reload reminder settings"
+                  Style="{StaticResource WorkshopButton}" HorizontalOptions="Start"
+                  Clicked="OnReloadReminderSettingsClicked" />
+          <Label x:Name="DailyReminderStatusLabel" Text="Daily reminders are disabled."
+                 Style="{StaticResource WorkshopSubtitle}" FontSize="16" />
+          <Label
+              Text="Windows must be running and you must be signed in to Windows. Reminders use local time and may arrive after a missed run when Windows becomes available."
+              Style="{StaticResource WorkshopSubtitle}" FontSize="16" />
+          <Label
+              Text="Saving enables reminders for your current app account. They can continue after app sign-out. Disable and save here to stop them. Windows notification settings may suppress alerts."
+              Style="{StaticResource WorkshopSubtitle}" FontSize="16" />
+        </VerticalStackLayout>
+      </Border>
     </VerticalStackLayout>
   </ScrollView>
 </ContentView>

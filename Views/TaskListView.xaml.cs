@@ -63,7 +63,9 @@ namespace HomeMaintenanceMAUI {
       TaskRows.SelectedItem = null;
       _selectedTask = null;
 
-      ViewDetailsButton.IsEnabled = false;
+      // BEFORE: ViewDetailsButton.IsEnabled = false;
+      // AFTER: All three footer actions follow the cleared selection and current save state.
+      UpdateTaskActionButtons();
       SelectionHintLabel.IsVisible = tasks.Count > 0;
     }
 
@@ -98,7 +100,9 @@ namespace HomeMaintenanceMAUI {
     private void OnTaskSelectionChanged(object? sender, SelectionChangedEventArgs e) {
       // NEW: No selection handler existed. The selected row now enables View details.
       _selectedTask = e.CurrentSelection.FirstOrDefault() as TaskRecord;
-      ViewDetailsButton.IsEnabled = _selectedTask is not null && !_isOpeningDetails;
+      // BEFORE: ViewDetailsButton.IsEnabled = _selectedTask is not null && !_isOpeningDetails;
+      // AFTER: Selection enables View details, Archive/Restore, and Delete consistently.
+      UpdateTaskActionButtons();
     }
 
     /// <summary>Opens a double-clicked row; a single click only selects it.</summary>
@@ -123,23 +127,27 @@ namespace HomeMaintenanceMAUI {
     /// <summary>Shows a read-only page and guards against duplicate navigation from rapid clicks.</summary>
     private async Task OpenTaskDetailsAsync(TaskRecord task) {
       // NEW: No details navigation existed. Push the new page with the selected record.
-      if (_isOpeningDetails) {
+      // BEFORE: if (_isOpeningDetails) {
+      // AFTER: Prevent navigation while another action still owns this task snapshot.
+      if (_isOpeningDetails || _isSavingStatus || _isChangingLifecycle) {
         return;
       }
 
       _isOpeningDetails = true;
-      ViewDetailsButton.IsEnabled = false;
+      UpdateTaskActionButtons();
       try {
         // Pass the existing immutable record directly; no account or task data is written.
         var details = new TaskDetailsPage(task);
 
         // Receive the updated record when its status changes.
         details.TaskStatusSaved += AcceptSavedTask;
+        // Deletion removes the row; it never passes an archived replacement to the table.
+        details.TaskDeleted += AcceptDeletedTask;
 
         await Navigation.PushAsync(details);
       } finally {
         _isOpeningDetails = false;
-        ViewDetailsButton.IsEnabled = _selectedTask is not null;
+        UpdateTaskActionButtons();
       }
     }
     /// <summary>
@@ -155,13 +163,17 @@ namespace HomeMaintenanceMAUI {
       }
 
       // Prevent overlapping saves and unnecessary status changes.
-      if (_isSavingStatus || currentTask.Status == newStatus) {
+      // BEFORE: if (_isSavingStatus || currentTask.Status == newStatus) {
+      // AFTER: An archived record must be restored before status edits; serialize all actions.
+      if (_isSavingStatus || _isChangingLifecycle || _isOpeningDetails ||
+          currentTask.IsArchived || currentTask.Status == newStatus) {
         picker.ShowStatus(currentTask.Status);
         return;
       }
 
       _isSavingStatus = true;
       picker.IsEnabled = false;
+      UpdateTaskActionButtons();
 
       TaskRecord saved;
 
@@ -198,8 +210,9 @@ namespace HomeMaintenanceMAUI {
 
         return;
       } finally {
-        picker.IsEnabled = true;
+        picker.IsEnabled = !currentTask.IsArchived;
         _isSavingStatus = false;
+        UpdateTaskActionButtons();
       }
 
       // Accept the persisted status and refresh the displayed record.

@@ -107,6 +107,9 @@
               <Label Text="Repeat" Style="{StaticResource WorkshopSubtitle}" Margin="0,12,0,0" />
               <Label x:Name="RepeatLabel" Style="{StaticResource WorkshopLabel}"
                      LineBreakMode="WordWrap" />
+              <Label x:Name="ArchivedHintLabel" IsVisible="False" Margin="0,12,0,0"
+                     Text="Archived. Restore this task to edit it or change its status."
+                     Style="{StaticResource WorkshopSubtitle}" FontSize="16" />
             </VerticalStackLayout>
           </VerticalStackLayout>
         </Border>
@@ -118,17 +121,28 @@
          AFTER: Text="Edit this job's details and schedule."; the enabled button uses
          Clicked="OnEditTaskClicked" and ToolTipProperties.Text="Edit this existing task". -->
     <Border Grid.Row="2" Style="{StaticResource WorkshopCard}" Padding="16,12,16,2">
-      <FlexLayout Direction="Row" Wrap="Wrap" AlignItems="Center" JustifyContent="SpaceBetween">
+      <!-- BEFORE: <FlexLayout Direction="Row" Wrap="Wrap" AlignItems="Center"
+                   JustifyContent="SpaceBetween">
+           WHY: Nesting the new wrapping action row in another FlexLayout measured it without
+           a usable width on Windows. AFTER: Stack the caption over one full-width action row. -->
+      <VerticalStackLayout Spacing="8">
         <Label Text="Edit this job's details and schedule." Style="{StaticResource WorkshopSubtitle}"
                FontSize="16" Margin="0,0,16,10" />
-        <HorizontalStackLayout Spacing="10" Margin="0,0,0,10">
+        <!-- BEFORE: <HorizontalStackLayout Spacing="10" Margin="0,0,0,10">
+             AFTER: Wrap the added lifecycle controls on narrow screens. -->
+        <FlexLayout Wrap="Wrap" AlignItems="Center" JustifyContent="End">
           <Button x:Name="EditTaskButton" Text="Edit task" Clicked="OnEditTaskClicked"
-                  Style="{StaticResource WorkshopPrimaryButton}"
+                  Style="{StaticResource WorkshopPrimaryButton}" Margin="0,0,10,10"
                   ToolTipProperties.Text="Edit this existing task" />
+          <Button x:Name="ArchiveTaskButton" Text="Archive task" Margin="0,0,10,10"
+                  Clicked="OnArchiveTaskClicked" Style="{StaticResource WorkshopButton}" />
+          <Button x:Name="DeleteTaskButton" Text="Delete task" Margin="0,0,10,10"
+                  Clicked="OnDeleteTaskClicked" Style="{StaticResource WorkshopButton}"
+                  TextColor="{DynamicResource WorkshopDanger}" />
           <Button x:Name="CloseButton" Text="Close" Clicked="OnCloseClicked"
-                  Style="{StaticResource WorkshopButton}" />
-        </HorizontalStackLayout>
-      </FlexLayout>
+                  Style="{StaticResource WorkshopButton}" Margin="0,0,0,10" />
+        </FlexLayout>
+      </VerticalStackLayout>
     </Border>
   </Grid>
 </ContentPage>

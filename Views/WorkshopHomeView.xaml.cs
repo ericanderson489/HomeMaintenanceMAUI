@@ -40,12 +40,15 @@ namespace HomeMaintenanceMAUI {
     private void OnViewTasksClicked(object sender, EventArgs e) {
       ViewTasksRequested?.Invoke(this, EventArgs.Empty);
     }
-    /// <summary>Displays the supplied active tasks due today or later.</summary>
-    /// <param name="activeTasks">The dashboard's existing pending, unarchived task list.</param>
-    internal void SetTasks(IReadOnlyList<TaskRecord> activeTasks) {
-      // Upcoming Jobs shows tasks due today or later.
-      var upcoming = activeTasks
-          .Where(task => task.DueDate.Date >= DateTime.Today)
+    /// <summary>Displays upcoming jobs and completed work waiting to be archived.</summary>
+    /// <param name="tasks">Unarchived tasks supplied by the dashboard.</param>
+    internal void SetTasks(IReadOnlyList<TaskRecord> tasks) {
+      // BEFORE: .Where(task => task.DueDate.Date >= DateTime.Today)
+      // WHY: Historical completed work disappeared even though the user had not archived it.
+      // AFTER: Preserve all completed, unarchived jobs alongside upcoming pending work.
+      var upcoming = tasks
+          .Where(task => !task.IsArchived &&
+              (task.Status == Status.Complete || task.DueDate.Date >= DateTime.Today))
           .ToList();
       UpcomingJobs.SetTasks(upcoming);
     }
@@ -122,8 +125,10 @@ namespace HomeMaintenanceMAUI {
       // while leaving the team's SetTasks method and its date filter exactly unchanged.
       // SetTasks(activeTasks); is the added list refresh; storage is never read or written.
       if (_summaryDate != DateTime.Today) {
+        // BEFORE: .Where(task => !task.IsArchived && task.Status == Status.Pending)
+        // AFTER: Midnight refresh uses the same completed-job retention rule as initial loading.
         var activeTasks = _summaryTasks
-            .Where(task => !task.IsArchived && task.Status == Status.Pending)
+            .Where(task => !task.IsArchived)
             .OrderBy(task => task.DueDate)
             .ToList();
         SetTasks(activeTasks);

@@ -191,7 +191,11 @@ public partial class TaskEditorPage : ContentPage {
       await DisplayAlert("Task changed", ex.Message, "OK");
       return;
     } catch (Exception ex) when (
-          ex is IOException or UnauthorizedAccessException or InvalidDataException) {
+          // BEFORE: ex is IOException or UnauthorizedAccessException or InvalidDataException
+          // AFTER: Report recurrence validation errors without losing the form or saving part
+          // of a completion/successor transaction (for example, a date beyond year 9999).
+          ex is IOException or UnauthorizedAccessException or InvalidDataException or
+          ArgumentException) {
       System.Diagnostics.Debug.WriteLine($"Unable to save task: {ex}");
       await DisplayAlert("Save failed", "The account file could not be updated. Please try again.", "OK");
       return;

@@ -76,7 +76,10 @@
 
         <FlexLayout Grid.Row="2" Direction="Row" Wrap="Wrap" AlignItems="Center"
                     Padding="16,7" BackgroundColor="{StaticResource WorkshopNavy}">
-          <Label Text="UPCOMING JOBS" Style="{StaticResource WorkshopLabel}"
+          <!-- BEFORE: Text="UPCOMING JOBS"
+               AFTER: The table also retains completed jobs until they are archived. -->
+          <Label Text="WORKSHOP JOBS" Style="{StaticResource WorkshopLabel}"
+                 ToolTipProperties.Text="Upcoming tasks and completed jobs awaiting archive"
                  TextColor="{DynamicResource WorkshopOnNavy}" FontSize="27" FontAttributes="Bold"
                  FontFamily="{StaticResource WorkshopHeadingFont}" Margin="0,0,28,0" />
           <Button Text="View all tasks" Style="{StaticResource WorkshopButton}"

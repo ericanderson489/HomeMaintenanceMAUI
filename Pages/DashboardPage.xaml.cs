@@ -16,6 +16,9 @@ namespace HomeMaintenanceMAUI {
 
       TasksView.FindByName<TaskListView>("JobList")
           .TaskStatusSaved += OnTaskStatusSaved;
+      // New deletion events refresh both tables and counters after permanent removal.
+      HomeView.FindByName<TaskListView>("UpcomingJobs").TasksChanged += OnTasksChanged;
+      TasksView.FindByName<TaskListView>("JobList").TasksChanged += OnTasksChanged;
       // BEFORE (the rest of this constructor):
       // ShowWorkspace(HomeView);
       // No dashboard Back behavior existed, so Shell could pop back to the login page.
@@ -52,6 +55,11 @@ namespace HomeMaintenanceMAUI {
     protected override async void OnAppearing() {
       base.OnAppearing();
       await ReloadTasksAsync();
+      // BEFORE: OnAppearing refreshed only tasks.
+      // AFTER: Returning from a linked task also refreshes its renovation card and checklist.
+      if (RenovationsView.IsVisible) {
+        await RenovationsView.ReloadProjectsAsync();
+      }
     }
 
     /// <summary>
@@ -59,6 +67,14 @@ namespace HomeMaintenanceMAUI {
     /// </summary>
     private async void OnTaskStatusSaved(TaskRecord saved) {
       await ReloadTasksAsync();
+    }
+
+    /// <summary>Reloads task views after deletion and removes stale linked-task displays.</summary>
+    private async void OnTasksChanged() {
+      await ReloadTasksAsync();
+      if (RenovationsView.IsVisible) {
+        await RenovationsView.ReloadProjectsAsync();
+      }
     }
 
     /// <summary>
@@ -75,16 +91,17 @@ namespace HomeMaintenanceMAUI {
         var tasks = new AccountStore()
             .LoadTasks(account.GetAccountUserName());
 
-        // Identify pending tasks that have not been archived.
-        var activeTasks = tasks
-            .Where(task => !task.IsArchived &&
-                           task.Status == Status.Pending)
+        // BEFORE: .Where(task => !task.IsArchived && task.Status == Status.Pending)
+        // WHY: Completing a task removed it from Home even before it was archived.
+        // AFTER: Supply both unarchived statuses so completed jobs stay available for archiving.
+        var visibleTasks = tasks
+            .Where(task => !task.IsArchived)
             .OrderBy(task => task.DueDate)
             .ToList();
 
         // Refresh both task lists.
         TasksView.SetTasks(tasks);
-        HomeView.SetTasks(activeTasks);
+        HomeView.SetTasks(visibleTasks);
 
         // Refresh the dashboard counters.
         HomeView.SetTaskSummary(tasks);
@@ -107,8 +124,10 @@ namespace HomeMaintenanceMAUI {
     }
 
     /// <summary>Displays the task layout without loading, filtering, or mutating tasks.</summary>
-    private void OnTasksClicked(object? sender, EventArgs e) {
+    private async void OnTasksClicked(object? sender, EventArgs e) {
       ShowWorkspace(TasksView);
+      // Refresh date-based filters too when returning to Tasks after midnight.
+      await ReloadTasksAsync();
     }
 
     /// <summary>
