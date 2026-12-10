@@ -86,13 +86,28 @@ public partial class RenovationsView : ContentView {
     ProjectNameEntry.Text = project.Name;
     DescriptionEditor.Text = project.Description;
 
+    // BEFORE: StartDatePicker.Date = project.StartDate;
+    // WHY: A today-only minimum would silently replace an existing historical start date.
+    // AFTER: Lower the minimum before loading that date; save validation rejects other past dates.
+    DateTime today = DateTime.Today;
+    StartDatePicker.MinimumDate =
+        project.StartDate.Date < today ? project.StartDate.Date : today;
     StartDatePicker.Date = project.StartDate;
 
     HasTargetDateCheckBox.IsChecked =
         project.TargetCompletionDate.HasValue;
 
-    TargetDatePicker.Date =
-        project.TargetCompletionDate ?? project.StartDate;
+    // BEFORE:
+    // TargetDatePicker.Date =
+    //     project.TargetCompletionDate ?? project.StartDate;
+    // WHY: An old project's start could prefill a new target in the past. A today-only minimum
+    // would also silently replace an existing historical target before the user saved.
+    // AFTER: Keep a saved target intact; otherwise suggest today or the future start date.
+    TargetDatePicker.MinimumDate =
+        project.TargetCompletionDate is DateTime savedTarget && savedTarget.Date < today
+            ? savedTarget.Date : today;
+    TargetDatePicker.Date = project.TargetCompletionDate ??
+        (project.StartDate.Date > today ? project.StartDate.Date : today);
 
     TargetDatePicker.IsVisible =
         project.TargetCompletionDate.HasValue;
@@ -141,8 +156,16 @@ public partial class RenovationsView : ContentView {
     ProjectNameEntry.Text = string.Empty;
     DescriptionEditor.Text = string.Empty;
 
-    StartDatePicker.Date = DateTime.Today;
-    TargetDatePicker.Date = DateTime.Today;
+    // BEFORE:
+    // StartDatePicker.Date = DateTime.Today;
+    // TargetDatePicker.Date = DateTime.Today;
+    // WHY: Setting a default did not prevent past choices or reset historical edit minimums.
+    // AFTER: Refresh both minimums and defaults whenever a fresh form is opened or reset.
+    DateTime today = DateTime.Today;
+    StartDatePicker.MinimumDate = today;
+    TargetDatePicker.MinimumDate = today;
+    StartDatePicker.Date = today;
+    TargetDatePicker.Date = today;
 
     HasTargetDateCheckBox.IsChecked = false;
     TargetDatePicker.IsVisible = false;
@@ -231,6 +254,34 @@ public partial class RenovationsView : ContentView {
         HasTargetDateCheckBox.IsChecked
             ? TargetDatePicker.Date
             : null;
+
+    // BEFORE: The only date guard was the ordering check retained below:
+    // if (targetDate.HasValue &&
+    //     targetDate.Value.Date < startDate.Date) {
+    // WHY: Two dates in the past passed that check. Picker minimums can also become stale
+    // while a form stays open overnight, and historical edits must keep their original dates.
+    // AFTER: Check today's date at save time and reject new/changed past dates, while allowing
+    // each unchanged saved date. Storage, completion timestamps, and archive actions are intact.
+    DateTime today = DateTime.Today;
+    if (startDate.Date < today &&
+        startDate.Date != _editingProject?.StartDate.Date) {
+      await Shell.Current.DisplayAlert(
+          "Invalid start date",
+          "Choose today or a future start date. An existing past start date may stay unchanged.",
+          "OK");
+
+      return;
+    }
+
+    if (targetDate.HasValue && targetDate.Value.Date < today &&
+        targetDate.Value.Date != _editingProject?.TargetCompletionDate?.Date) {
+      await Shell.Current.DisplayAlert(
+          "Invalid target completion date",
+          "Choose today or a future target date. An existing past target date may stay unchanged.",
+          "OK");
+
+      return;
+    }
 
     // A completion date cannot precede the start.
     if (targetDate.HasValue &&

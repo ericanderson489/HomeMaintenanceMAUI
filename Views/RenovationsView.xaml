@@ -94,8 +94,12 @@
           <Label Text="Start date"
                            Style="{StaticResource WorkshopLabel}" />
 
-          <DatePicker x:Name="StartDatePicker"
-                                MinimumDate="1900-01-01" />
+          <!-- BEFORE:
+               <DatePicker x:Name="StartDatePicker"
+                                     MinimumDate="1900-01-01" />
+               WHY: The fixed minimum allowed new projects to start in the past.
+               AFTER: The form sets today's minimum, or the saved historical date when editing. -->
+          <DatePicker x:Name="StartDatePicker" />
 
           <HorizontalStackLayout Spacing="8">
             <CheckBox x:Name="HasTargetDateCheckBox"
@@ -108,6 +112,11 @@
 
           <DatePicker x:Name="TargetDatePicker"
                                 IsVisible="False" />
+
+          <!-- Added guidance for the date guardrails; the target date remains optional. -->
+          <Label
+              Text="New or changed dates must be today or later. Saved past dates can stay unchanged."
+                 Style="{StaticResource WorkshopSubtitle}" FontSize="16" />
 
           <Label Text="Project status"
                            Style="{StaticResource WorkshopLabel}" />
